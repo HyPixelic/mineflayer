@@ -10,13 +10,13 @@
     "prettier:write": "pnpm dlx prettier . --write"
   },
   "dependencies": {
-    "mowojang": "^0.8.2"
+    "mowojang": "^1.2.0"
   },
   "peerDependencies": {
     "mineflayer": "^4.34.0"
   },
   "devDependencies": {
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "engines": {
     "node": ">=22.0.0"

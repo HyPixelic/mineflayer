@@ -18,7 +18,7 @@ import type {
   HyFlayerPendingMessage,
   HyFlayerStatusMessage,
 } from "./types.js";
-import { parseChat, parseGuildMembership, parseLobbyJoin, parseLocation } from "./modules/chat.js";
+import { parseChat, parseGuildMembership, parseLobbyJoin, parseLobbyPlayers, parseLocation } from "./modules/chat.js";
 import { createCommands } from "./modules/commands.js";
 import { commandGuardMessages } from "./modules/messages.js";
 import { parseStatusMessages } from "./modules/schema.js";
@@ -29,6 +29,7 @@ const maxTimerDelay = 2147483647;
 const joinMessageDelay = 3000;
 const closeMessageDelay = 500;
 const repeatWindow = 10;
+const chatCommandPattern = /^\/(ac|gc|oc|coop|pc|msg|w|r)\s/i;
 const loadChat = prismarineChat as unknown as typeof import("prismarine-chat").default;
 
 export class Bot extends EventEmitter<HyFlayerBotEvents> {
@@ -76,7 +77,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
   private locationTimer?: NodeJS.Timeout;
   private locationRequested = false;
   private lastSentAt = 0;
-  private readonly recentChat: string[] = [];
+  private readonly recentChat: { original: string; outgoing: string }[] = [];
   private attempts = 0;
   private closed = false;
   private currentUsername?: string;
@@ -149,13 +150,14 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
     this.hypixel.location = undefined;
     this.hypixel.proxy = {};
     this.setState("CLOSED");
-    this.closeTimer = setTimeout(
-      () => {
+    if (leaveClient) {
+      this.closeTimer = setTimeout(() => {
         this.closeTimer = undefined;
         client?.end("Client closed");
-      },
-      leaveClient ? closeMessageDelay : 0,
-    );
+      }, closeMessageDelay);
+    } else {
+      client?.end("Client closed");
+    }
   }
 
   send(message: string): Promise<void> {
@@ -504,13 +506,17 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
     }
     const item = this.queue.shift();
     if (!item) return;
-    const isChat = item.message !== "/locraw";
-    const repeats = isChat ? this.recentChat.filter((message) => message === item.message).length : 0;
-    const outgoing = isChat ? item.message + ".".repeat(repeats) : item.message;
+    const isChat = !item.message.startsWith("/") || chatCommandPattern.test(item.message);
+    let repeats = isChat ? this.recentChat.filter(({ original }) => original === item.message).length : 0;
+    let outgoing = item.message + ".".repeat(repeats);
+    while (isChat && this.recentChat.some((message) => message.outgoing === outgoing)) {
+      outgoing = item.message + ".".repeat(++repeats);
+    }
     try {
+      if (outgoing.length > 256) throw new HyFlayerError(HyFlayerErrorMessages.InvalidMessage);
       this.client.chat(outgoing);
       if (isChat) {
-        this.recentChat.push(item.message);
+        this.recentChat.push({ original: item.message, outgoing });
         if (this.recentChat.length > repeatWindow) this.recentChat.shift();
       }
       this.lastSentAt = Date.now();
@@ -541,6 +547,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
       const chat = parseChat(text);
       const membership = parseGuildMembership(text);
       const lobbyJoin = parseLobbyJoin(text);
+      const lobbyPlayers = parseLobbyPlayers(text);
       if (chat) {
         if (!this.subscribedChannels.has(chat.channel)) return;
         this.lookup(chat.username).then((profile) => {
@@ -558,6 +565,14 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
         if (!this.subscribedChannels.has("LOBBY")) return;
         this.lookup(lobbyJoin).then((profile) => {
           if (profile && this.client === source) this.emit("lobbyJoin", profile);
+        });
+      } else if (lobbyPlayers) {
+        Promise.all(lobbyPlayers.map((username) => this.lookup(username))).then((profiles) => {
+          if (this.client !== source) return;
+          this.emit(
+            "lobbyPlayers",
+            profiles.filter((profile) => profile !== undefined),
+          );
         });
       }
     } catch (error) {

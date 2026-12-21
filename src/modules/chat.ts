@@ -26,6 +26,19 @@ export const parseLobbyJoin = (text: string): string | undefined => {
   if (match && Boolean(match[1]) === Boolean(match[3])) return match[2];
 };
 
+export const parseLobbyPlayers = (text: string): string[] | undefined => {
+  const match = /^Online Players \(\d+\): (.*)$/.exec(text);
+  if (!match) return;
+  const entries = match[1] ? match[1].split(", ") : [];
+  const usernames: string[] = [];
+  for (const entry of entries) {
+    const player = /^(?:\[[^\]]+\] )?([A-Za-z0-9_]{1,16})$/.exec(entry);
+    if (!player) return;
+    usernames.push(player[1]);
+  }
+  return usernames;
+};
+
 export const parseLocation = (text: string): HyFlayerLocation | undefined => {
   if (!text.startsWith("{") || !text.includes('"server"')) return;
   const value: unknown = JSON.parse(text);

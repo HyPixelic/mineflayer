@@ -10,6 +10,12 @@ if (!process.env.MICROSOFT_ACCOUNT_EMAIL) {
 const bot = createBot({
   username: process.env.MICROSOFT_ACCOUNT_EMAIL,
   sendInterval: 0,
+  joinMessages: [
+    { message: "Connected", channels: ["GUILD"] }
+  ],
+  leaveMessages: [
+    { message: "Disconnected", channels: ["GUILD"] }
+  ],
   createProtocolClient(options) {
     const client = minecraftProtocol.createClient(options);
     const render = (message, formatted) => {
@@ -45,6 +51,7 @@ bot.on("chat", (event) => console.log("Chat:", JSON.stringify(event)));
 bot.on("guildJoin", (event) => console.log("Guild join:", JSON.stringify(event)));
 bot.on("guildLeave", (event) => console.log("Guild leave:", JSON.stringify(event)));
 bot.on("lobbyJoin", (event) => console.log("Lobby join:", JSON.stringify(event)));
+bot.on("lobbyPlayers", (players) => console.log("Lobby players:", JSON.stringify(players)));
 bot.on("ready", () => {
   bot.send("/locraw").catch((error) => {
     console.error("Live test failed:", error.message);

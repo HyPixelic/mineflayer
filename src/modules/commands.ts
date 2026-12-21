@@ -32,6 +32,7 @@ export const createCommands = (
     removeFriend: (player: Player) => sendHypixelCommand("f", ["remove", player]),
     removeAllFriends: () => sendHypixelCommand("f", ["removeall"]),
     getFriends: () => sendHypixelCommand("fl"),
+    getLobbyPlayers: () => sendHypixelCommand("list"),
     inviteToParty: (player: Player) => sendHypixelCommand("p", ["invite", player]),
     removeFromParty: (player: Player) => sendHypixelCommand("p", ["remove", player]),
     leaveParty: () => sendHypixelCommand("p", ["leave"]),

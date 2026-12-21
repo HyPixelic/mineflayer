@@ -25,6 +25,7 @@ export interface HyFlayerCommands {
   removeFriend(player: Player): Promise<void>;
   removeAllFriends(): Promise<void>;
   getFriends(): Promise<void>;
+  getLobbyPlayers(): Promise<void>;
   inviteToParty(player: Player): Promise<void>;
   removeFromParty(player: Player): Promise<void>;
   leaveParty(): Promise<void>;
@@ -187,5 +188,6 @@ export interface HyFlayerBotEvents {
   guildJoin: [event: HyFlayerPlayerEvent];
   guildLeave: [event: HyFlayerPlayerEvent];
   lobbyJoin: [event: HyFlayerPlayerEvent];
+  lobbyPlayers: [players: HyFlayerPlayerEvent[]];
   location: [event: HyFlayerLocation];
 }

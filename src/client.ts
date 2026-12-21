@@ -27,6 +27,7 @@ const transientCodes = new Set(["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EHOS
 const chatChannels = new Set<HyFlayerChannel>(["GUILD", "OFFICER", "PRIVATE", "COOP", "LOBBY"]);
 const maxTimerDelay = 2147483647;
 const joinMessageDelay = 3000;
+const closeMessageDelay = 500;
 const loadChat = prismarineChat as unknown as typeof import("prismarine-chat").default;
 
 export class Bot extends EventEmitter<HyFlayerBotEvents> {
@@ -70,6 +71,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
   private retryTimer?: NodeJS.Timeout;
   private sendTimer?: NodeJS.Timeout;
   private joinMessageTimer?: NodeJS.Timeout;
+  private closeTimer?: NodeJS.Timeout;
   private locationTimer?: NodeJS.Timeout;
   private locationRequested = false;
   private lastSentAt = 0;
@@ -135,7 +137,9 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
     this.retryTimer = undefined;
     if (this.joinMessageTimer) clearTimeout(this.joinMessageTimer);
     this.joinMessageTimer = undefined;
-    if (this.stateValue === "READY" && this.client) this.sendStatusMessages(this.leaveMessages, this.client);
+    if (this.closeTimer) return;
+    const leaveClient = this.stateValue === "READY" ? this.client : undefined;
+    if (leaveClient) this.sendStatusMessages(this.leaveMessages, leaveClient);
     this.rejectQueue(new HyFlayerError(HyFlayerErrorMessages.ClosedBeforeSend));
     this.clearLocationRequest();
     const client = this.client;
@@ -143,7 +147,13 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
     this.hypixel.location = undefined;
     this.hypixel.proxy = {};
     this.setState("CLOSED");
-    client?.end("Client closed");
+    this.closeTimer = setTimeout(
+      () => {
+        this.closeTimer = undefined;
+        client?.end("Client closed");
+      },
+      leaveClient ? closeMessageDelay : 0,
+    );
   }
 
   send(message: string): Promise<void> {
@@ -265,6 +275,8 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
     let worldJoined = false;
     const handleEnd = (reason: string): void => {
       if (this.client !== client) return;
+      if (this.closeTimer) clearTimeout(this.closeTimer);
+      this.closeTimer = undefined;
       if (this.joinMessageTimer) clearTimeout(this.joinMessageTimer);
       this.joinMessageTimer = undefined;
       this.client = undefined;

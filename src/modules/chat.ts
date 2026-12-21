@@ -22,9 +22,7 @@ export const parseGuildMembership = (text: string): { username: string; joined: 
 
 export const parseLobbyJoin = (text: string): string | undefined => {
   const match =
-    /^[ \t]*(>>>[ \t]+)?(?:\[[^\]\r\n]+\] )?([A-Za-z0-9_]{1,16}) slid into the lobby!([ \t]+<<<)?[ \t]*$/.exec(
-      text,
-    );
+    /^[ \t]*(>>>[ \t]+)?(?:\[[^\]\r\n]+\] )?([A-Za-z0-9_]{1,16}) slid into the lobby!([ \t]+<<<)?[ \t]*$/.exec(text);
   if (match && Boolean(match[1]) === Boolean(match[3])) return match[2];
 };
 

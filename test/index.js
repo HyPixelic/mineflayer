@@ -1,41 +1,67 @@
-import mineflayer from "mineflayer";
-import { HyFlayer } from "../dist/src/index.js";
+import { createInterface } from "node:readline";
+import minecraftProtocol from "minecraft-protocol";
+import { createBot } from "../dist/src/index.js";
+import prismarineChat from "prismarine-chat";
 
-const bot = mineflayer.createBot({
-  host: "hypixel.net",
+if (!process.env.MICROSOFT_ACCOUNT_EMAIL) {
+  throw new Error("MICROSOFT_ACCOUNT_EMAIL is required");
+}
+
+const bot = createBot({
   username: process.env.MICROSOFT_ACCOUNT_EMAIL,
-  auth: "microsoft",
-  version: "1.8.9",
+  sendInterval: 0,
+  createProtocolClient(options) {
+    const client = minecraftProtocol.createClient(options);
+    const render = (message, formatted) => {
+      try {
+        const ChatMessage = prismarineChat(client.version);
+        const chat = formatted ? ChatMessage.fromNotch(message) : new ChatMessage(message);
+        console.log(chat.toAnsi());
+      } catch (error) {
+        console.error("Chat render failed:", error);
+      }
+    };
+    client.on("systemChat", (packet) => {
+      if (packet.positionId !== 2) render(packet.formattedMessage, true);
+    });
+    client.on("playerChat", (packet) => {
+      const formatted = packet.formattedMessage ?? packet.unsignedContent;
+      if (formatted) render(formatted, true);
+      else if (packet.plainMessage) render(packet.plainMessage, false);
+    });
+    return client;
+  },
+});
+const input = createInterface({ input: process.stdin });
+const close = () => {
+  input.close();
+  bot.close();
+};
+
+bot.on("error", (error) => console.error("Bot error:", error.message));
+bot.on("state", (state) => console.log("State:", state));
+bot.on("reconnect", (attempt, delay) => console.log(`Reconnect ${attempt} in ${delay}ms`));
+bot.on("chat", (event) => console.log("Chat:", JSON.stringify(event)));
+bot.on("guildJoin", (event) => console.log("Guild join:", JSON.stringify(event)));
+bot.on("guildLeave", (event) => console.log("Guild leave:", JSON.stringify(event)));
+bot.on("lobbyJoin", (event) => console.log("Lobby join:", JSON.stringify(event)));
+bot.on("ready", () => {
+  void bot.send("/locraw").catch((error) => {
+    console.error("Live test failed:", error.message);
+    close();
+    process.exitCode = 1;
+  });
+});
+bot.on("location", (location) => {
+  console.log("Location:", JSON.stringify(location));
+});
+input.on("line", (line) => {
+  if (!line.trim()) return;
+  void bot.send(line).catch((error) => console.error("Send failed:", error.message));
 });
 
-const hyflayer = HyFlayer();
+input.on("SIGINT", close);
+process.once("SIGINT", close);
 
-bot.loadPlugin(hyflayer);
-
-setTimeout(() => {
-  bot.chat("/limbo");
-  /* Latency will only be available later and will not be shown here */
-  console.log("Proxy Info » " + JSON.stringify(bot.hypixel.proxy));
-}, 3000);
-
-bot.on("HYFLAYER_LOCATION", (event) => {
-  console.log("HYFLAYER_LOCATION » " + JSON.stringify(event));
-});
-bot.on("HYFLAYER_GUILD_CHAT", (event) => {
-  console.log("HYFLAYER_GUILD_CHAT » " + JSON.stringify(event));
-});
-bot.on("HYFLAYER_GUILD_OFFICER_CHAT", (event) => {
-  console.log("HYFLAYER_GUILD_OFFICER_CHAT » " + JSON.stringify(event));
-});
-bot.on("HYFLAYER_GUILD_JOIN", (event) => {
-  console.log("HYFLAYER_GUILD_JOIN » " + JSON.stringify(event));
-});
-bot.on("HYFLAYER_GUILD_LEAVE", (event) => {
-  console.log("HYFLAYER_GUILD_LEAVE » " + JSON.stringify(event));
-});
-bot.on("HYFLAYER_SKYBLOCK_COOP_CHAT", (event) => {
-  console.log("HYFLAYER_SKYBLOCK_COOP_CHAT » " + JSON.stringify(event));
-});
-bot.on("HYFLAYER_PRIVATE_CHAT", (event) => {
-  console.log("HYFLAYER_PRIVATE_CHAT » " + JSON.stringify(event));
-});
+console.log("Enter a chat message or /command. Press Ctrl+C to exit.");
+bot.connect();

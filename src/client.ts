@@ -1,155 +1,451 @@
+import { EventEmitter } from "node:events";
+import minecraftProtocol, { type Client, type ClientOptions } from "minecraft-protocol";
+import prismarineChat from "prismarine-chat";
 import { Client as MowojangClient } from "mowojang";
-import {
-  getLocation,
-  parseLocation,
-  parseGuildChat,
-  parseGuildEvents,
-  parsePrivateChat,
-  parseSkyblockCoopChat,
-  commands,
-} from "./modules/index.js";
+import type { Player } from "mowojang";
+import { HyFlayerError, HyFlayerErrorMessages } from "./errors.js";
+import type {
+  HyFlayerBotEvents,
+  HyFlayerBotOptions,
+  HyFlayerChannel,
+  HyFlayerChatEvent,
+  HyFlayerCommandContext,
+  HyFlayerCommandHandler,
+  HyFlayerDefinedCommand,
+  HyFlayerConnectionState,
+  HyFlayerCommands,
+  HyFlayerLocation,
+  HyFlayerPendingMessage,
+} from "./types.js";
+import { parseChat, parseGuildMembership, parseLobbyJoin, parseLocation } from "./modules/chat.js";
+import { createCommands } from "./modules/commands.js";
 
-import type { Bot, GuildMuteDurations, HyFlayerPluginOptions, LobbyName } from "../types/index.d.ts";
+const transientCodes = new Set(["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH", "EPIPE"]);
+const chatChannels = new Set<HyFlayerChannel>(["guild", "officer", "private", "coop", "lobby"]);
+const maxTimerDelay = 2147483647;
+const loadChat = prismarineChat as unknown as typeof import("prismarine-chat").default;
 
-/**
- * Injects the HyFlayer Plugin into a Mineflayer Bot
- *
- * @example
- * ```TS
- * import { HyFlayer, Bot as HyFlayerBot } from "@hypixelic/mineflayer"
- *
- * const bot = mineflayer.createBot({
- * host: "hypixel.net",
- * username: "MICROSOFT_ACCOUNT_EMAIL",
- * auth: "microsoft",
- * version: "1.8.9",
- * }) as HyFlayerBot
- *
- * const hyflayer = HyFlayer()
- *
- * bot.loadPlugin(hyflayer);
- * ```
- */
-export const HyFlayer = (options?: HyFlayerPluginOptions): ((bot: Bot) => void) => {
-  const mowojang = options?.mowojang ?? new MowojangClient();
+export class Bot extends EventEmitter<HyFlayerBotEvents> {
+  public readonly commands: HyFlayerCommands = createCommands((message) => this.send(message));
+  public readonly mowojang: NonNullable<HyFlayerBotOptions["mowojang"]>;
+  public readonly hypixel: {
+    location?: HyFlayerLocation;
+    proxy: { ip?: string; port?: number; latency?: number };
+  } = { proxy: {} };
 
-  return (bot: Bot): void => {
-    /* Structures */
-    bot.mowojang = mowojang;
-    bot.hypixel = {
-      proxy: {
-        ip: undefined,
-        port: undefined,
-        latency: undefined,
-      },
-      location: {},
-    } as Bot["hypixel"];
+  private readonly options: HyFlayerBotOptions;
+  private readonly subscribedChannels: ReadonlySet<HyFlayerChannel>;
+  private readonly sendInterval: number;
+  private readonly queueLimit: number;
+  private readonly initialDelay: number;
+  private readonly maxDelay: number;
+  private readonly maxAttempts: number;
+  private readonly prefix: string;
+  private readonly handlers = new Map<string, { handler: HyFlayerCommandHandler; names: readonly string[] }>();
+  private readonly queue: HyFlayerPendingMessage[] = [];
+  private client?: Client;
+  private stateValue: HyFlayerConnectionState = "idle";
+  private retryTimer?: NodeJS.Timeout;
+  private sendTimer?: NodeJS.Timeout;
+  private locationTimer?: NodeJS.Timeout;
+  private locationRequested = false;
+  private lastSentAt = 0;
+  private attempts = 0;
+  private closed = false;
+  private currentUsername?: string;
 
-    /* Functions */
-    bot.commands = {
-      sendHypixelCommand: (command, args) => commands.sendHypixelCommand(bot, command, args),
-      replyToPrivateMessage: (msg) => commands.replyToPrivateMessage(bot, msg),
-      addFriend: (player) => commands.addFriend(bot, player),
-      denyFriend: () => commands.denyFriend(bot),
-      removeFriend: (player) => commands.removeFriend(bot, player),
-      removeAllFriends: () => commands.removeAllFriends(bot),
-      getFriends: () => commands.getFriends(bot),
-      inviteToParty: (player) => commands.inviteToParty(bot, player),
-      removeFromParty: (player) => commands.removeFromParty(bot, player),
-      leaveParty: () => commands.leaveParty(bot),
-      disbandParty: () => commands.disbandParty(bot),
-      kickOfflinePartyMembers: () => commands.kickOfflinePartyMembers(bot),
-      warpParty: () => commands.warpParty(bot),
-      getPartyMembers: () => commands.getPartyMembers(bot),
-      sendPartyMessage: (msg) => commands.sendPartyMessage(bot, msg),
-      addIgnore: (player) => commands.addIgnore(bot, player),
-      removeIgnore: (player) => commands.removeIgnore(bot, player),
-      getIgnores: () => commands.getIgnores(bot),
-      boop: (player) => commands.boop(bot, player),
-      cookie: (player) => commands.cookie(bot, player),
-      hug: (player) => commands.hug(bot, player),
-      lobby: (lobbyName) => commands.lobby(bot, lobbyName),
-      toggleChat: () => commands.toggleChat(bot),
-      sendGuildMessage: (msg) => commands.sendGuildMessage(bot, msg),
-      sendGuildOfficerMessage: (msg) => commands.sendGuildOfficerMessage(bot, msg),
-      toggleGuildSlowChat: () => commands.toggleGuildSlowChat(bot),
-      muteGuildChat: (duration) => commands.muteGuildChat(bot, duration),
-      muteGuildMember: (member, duration) => commands.muteGuildMember(bot, member, duration),
-      unmuteGuildChat: () => commands.unmuteGuildChat(bot),
-      unmuteGuildMember: (member) => commands.unmuteGuildMember(bot, member),
-      getGuildInfo: () => commands.getGuildInfo(bot),
-      getGuildMembers: () => commands.getGuildMembers(bot),
-      getGuildMember: (member) => commands.getGuildMember(bot, member),
-      inviteToGuild: (member) => commands.inviteToGuild(bot, member),
-      kickFromGuild: (member) => commands.kickFromGuild(bot, member),
-      promoteGuildMember: (member) => commands.promoteGuildMember(bot, member),
-      demoteGuildMember: (member) => commands.demoteGuildMember(bot, member),
-      sendPrivateMessage: (player, msg) => commands.sendPrivateMessage(bot, player, msg),
-      sendSkyblockCoopMessage: (msg) => commands.sendSkyblockCoopMessage(bot, msg),
-    };
-    bot.sendGuildMessage = (msg: string) => bot.commands.sendGuildMessage(msg);
-    bot.sendGuildOfficerMessage = (msg: string) => bot.commands.sendGuildOfficerMessage(msg);
-    bot.toggleGuildSlowChat = () => bot.commands.toggleGuildSlowChat();
-    bot.muteGuildChat = (duration: GuildMuteDurations) => bot.commands.muteGuildChat(duration);
-    bot.muteGuildMember = (member: string, duration: GuildMuteDurations) =>
-      bot.commands.muteGuildMember(member, duration);
-    bot.unmuteGuildChat = () => bot.commands.unmuteGuildChat();
-    bot.unmuteGuildMember = (member: string) => bot.commands.unmuteGuildMember(member);
-    bot.getGuildInfo = () => bot.commands.getGuildInfo();
-    bot.getGuildMembers = () => bot.commands.getGuildMembers();
-    bot.getGuildMember = (member: string) => bot.commands.getGuildMember(member);
-    bot.inviteToGuild = (member: string) => bot.commands.inviteToGuild(member);
-    bot.kickFromGuild = (member: string) => bot.commands.kickFromGuild(member);
-    bot.promoteGuildMember = (member: string) => bot.commands.promoteGuildMember(member);
-    bot.demoteGuildMember = (member: string) => bot.commands.demoteGuildMember(member);
-    bot.sendPrivateMessage = (player: string, msg: string) => bot.commands.sendPrivateMessage(player, msg);
-    bot.replyToPrivateMessage = (msg: string) => bot.commands.replyToPrivateMessage(msg);
-    bot.addFriend = (player: string) => bot.commands.addFriend(player);
-    bot.denyFriend = () => bot.commands.denyFriend();
-    bot.removeFriend = (player: string) => bot.commands.removeFriend(player);
-    bot.removeAllFriends = () => bot.commands.removeAllFriends();
-    bot.getFriends = () => bot.commands.getFriends();
-    bot.inviteToParty = (player: string) => bot.commands.inviteToParty(player);
-    bot.removeFromParty = (player: string) => bot.commands.removeFromParty(player);
-    bot.leaveParty = () => bot.commands.leaveParty();
-    bot.disbandParty = () => bot.commands.disbandParty();
-    bot.kickOfflinePartyMembers = () => bot.commands.kickOfflinePartyMembers();
-    bot.warpParty = () => bot.commands.warpParty();
-    bot.getPartyMembers = () => bot.commands.getPartyMembers();
-    bot.sendPartyMessage = (msg: string) => bot.commands.sendPartyMessage(msg);
-    bot.addIgnore = (player: string) => bot.commands.addIgnore(player);
-    bot.removeIgnore = (player: string) => bot.commands.removeIgnore(player);
-    bot.getIgnores = () => bot.commands.getIgnores();
-    bot.boop = (player: string) => bot.commands.boop(player);
-    bot.cookie = (player: string) => bot.commands.cookie(player);
-    bot.hug = (player: string) => bot.commands.hug(player);
-    bot.lobby = (lobbyName?: LobbyName) => bot.commands.lobby(lobbyName);
-    bot.toggleChat = () => bot.commands.toggleChat();
-    bot.sendHypixelCommand = (command: string, args?: readonly string[]) =>
-      bot.commands.sendHypixelCommand(command, args);
-    bot.sendSkyblockCoopMessage = (msg: string) => bot.commands.sendSkyblockCoopMessage(msg);
+  constructor(options: HyFlayerBotOptions) {
+    super();
+    if (!options.username) throw new HyFlayerError(HyFlayerErrorMessages.UsernameRequired);
+    if (
+      options.chatChannels !== undefined &&
+      (!Array.isArray(options.chatChannels) || options.chatChannels.some((channel) => !chatChannels.has(channel)))
+    ) {
+      throw new HyFlayerError(HyFlayerErrorMessages.InvalidChatChannels);
+    }
+    this.options = options;
+    this.subscribedChannels = new Set(options.chatChannels ?? chatChannels);
+    this.mowojang = options.mowojang ?? new MowojangClient();
+    this.sendInterval = options.sendInterval ?? 1000;
+    this.queueLimit = options.queueLimit ?? 100;
+    this.initialDelay = options.reconnect?.initialDelay ?? 1000;
+    this.maxDelay = options.reconnect?.maxDelay ?? 60000;
+    this.maxAttempts = options.reconnect?.maxAttempts ?? 10;
+    this.prefix = options.commandPrefix ?? "!";
+    if (!Number.isSafeInteger(this.sendInterval) || this.sendInterval < 0 || this.sendInterval > maxTimerDelay) {
+      throw new HyFlayerError(HyFlayerErrorMessages.InvalidSendInterval);
+    }
+    if (!Number.isSafeInteger(this.queueLimit) || this.queueLimit < 1) {
+      throw new HyFlayerError(HyFlayerErrorMessages.InvalidQueueLimit);
+    }
+    if (!Number.isSafeInteger(this.initialDelay) || this.initialDelay < 1) {
+      throw new HyFlayerError(HyFlayerErrorMessages.InvalidReconnectInitialDelay);
+    }
+    if (!Number.isSafeInteger(this.maxDelay) || this.maxDelay < this.initialDelay || this.maxDelay > maxTimerDelay) {
+      throw new HyFlayerError(HyFlayerErrorMessages.InvalidReconnectMaxDelay);
+    }
+    if (!Number.isSafeInteger(this.maxAttempts) || this.maxAttempts < 0) {
+      throw new HyFlayerError(HyFlayerErrorMessages.InvalidReconnectMaxAttempts);
+    }
+    if (!this.prefix || /\s/.test(this.prefix)) {
+      throw new HyFlayerError(HyFlayerErrorMessages.InvalidCommandPrefix);
+    }
+  }
 
-    /* Proxy Parsing */
-    bot.once("login", () => {
-      bot.hypixel.proxy = {
-        ip: bot._client?.socket?.remoteAddress,
-        port: bot._client?.socket?.remotePort,
-        latency: bot?.player?.ping || undefined,
-      };
-      setInterval(() => {
-        bot.hypixel.proxy.latency = bot?.player?.ping || undefined;
-      }, 60000);
+  get state(): HyFlayerConnectionState {
+    return this.stateValue;
+  }
+
+  connect(): void {
+    if (this.stateValue !== "idle" && this.stateValue !== "closed")
+      throw new HyFlayerError(HyFlayerErrorMessages.AlreadyConnecting);
+    this.closed = false;
+    this.attempts = 0;
+    this.open();
+  }
+
+  close(): void {
+    this.closed = true;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+    this.rejectQueue(new HyFlayerError(HyFlayerErrorMessages.ClosedBeforeSend));
+    this.clearLocationRequest();
+    const client = this.client;
+    this.client = undefined;
+    this.hypixel.location = undefined;
+    this.hypixel.proxy = {};
+    this.setState("closed");
+    client?.end("Client closed");
+  }
+
+  send(message: string): Promise<void> {
+    if (
+      typeof message !== "string" ||
+      !message.trim() ||
+      message.length > 256 ||
+      /[\u0000-\u001f\u007f]/.test(message)
+    ) {
+      return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.InvalidMessage));
+    }
+    if (this.stateValue !== "ready" || !this.client)
+      return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.BotNotReady));
+    if (this.queue.length >= this.queueLimit) return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.QueueFull));
+    return new Promise<void>((resolve, reject) => {
+      this.queue.push({ message, resolve, reject });
+      this.flushQueue();
     });
+  }
 
-    /* Location Parsing */
-    parseLocation(bot);
-    bot.once("spawn", () => getLocation(bot));
-    bot.on("respawn", () => getLocation(bot));
+  sendChannel(channel: HyFlayerChannel, message: string, recipient?: Player): Promise<void> {
+    switch (channel) {
+      case "lobby":
+        if (!message.trim()) return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.EmptyChatMessage));
+        return this.commands.sendHypixelCommand("ac", [message]);
+      case "guild":
+        return this.commands.sendGuildMessage(message);
+      case "officer":
+        return this.commands.sendGuildOfficerMessage(message);
+      case "coop":
+        return this.commands.sendSkyblockCoopMessage(message);
+      case "private":
+        if (!recipient) return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.PrivateRecipientRequired));
+        return this.commands.sendPrivateMessage(recipient, message);
+      default:
+        return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.UnknownChatChannel));
+    }
+  }
 
-    /* Chat Parsers */
-    parsePrivateChat(bot);
-    parseSkyblockCoopChat(bot);
-    parseGuildChat(bot);
-    parseGuildEvents(bot);
-  };
-};
+  registerCommand(name: string, handler: HyFlayerCommandHandler): void;
+  registerCommand(command: HyFlayerDefinedCommand): void;
+  registerCommand(nameOrCommand: string | HyFlayerDefinedCommand, handler?: HyFlayerCommandHandler): void {
+    const defined = typeof nameOrCommand === "string" ? undefined : nameOrCommand;
+    if (defined && (!Array.isArray(defined.aliases) || typeof defined.execute !== "function")) {
+      throw new HyFlayerError(HyFlayerErrorMessages.InvalidCommandDefinition);
+    }
+    const names = defined ? [defined.name, ...defined.aliases] : [nameOrCommand];
+    const normalized: string[] = [];
+    for (const name of names) {
+      if (typeof name !== "string" || !/^[a-z0-9_-]+$/i.test(name))
+        throw new HyFlayerError(HyFlayerErrorMessages.InvalidCommandName);
+      const key = name.toLowerCase();
+      if (normalized.includes(key) || this.handlers.has(key))
+        throw new HyFlayerError(HyFlayerErrorMessages.CommandAlreadyRegistered(name));
+      normalized.push(key);
+    }
+    const commandHandler = defined
+      ? (context: HyFlayerCommandContext) => defined.execute(context, this.prefix)
+      : handler;
+    if (typeof commandHandler !== "function") throw new HyFlayerError(HyFlayerErrorMessages.InvalidCommandHandler);
+    const entry = { handler: commandHandler, names: normalized };
+    for (const name of normalized) this.handlers.set(name, entry);
+  }
+
+  unregisterCommand(name: string): boolean {
+    const entry = this.handlers.get(name.toLowerCase());
+    if (!entry) return false;
+    for (const registeredName of entry.names) this.handlers.delete(registeredName);
+    return true;
+  }
+
+  private setState(state: HyFlayerConnectionState): void {
+    if (this.stateValue === state) return;
+    this.stateValue = state;
+    this.emit("state", state);
+  }
+
+  private open(): void {
+    this.setState("connecting");
+    const options: ClientOptions = {
+      host: this.options.host ?? "mc.hypixel.net",
+      port: this.options.port,
+      version: this.options.version ?? "26.1",
+      auth: this.options.auth ?? "microsoft",
+      username: this.options.username,
+      profilesFolder: this.options.profilesFolder,
+      onMsaCode: this.options.onMsaCode,
+    };
+    let client: Client;
+    try {
+      client = (this.options.createProtocolClient ?? minecraftProtocol.createClient)(options);
+    } catch (error) {
+      this.setState("closed");
+      this.emit("error", asError(error));
+      return;
+    }
+    this.client = client;
+    let transient = false;
+    let kicked = false;
+    let kickReason: string | undefined;
+    let joined = false;
+    let worldJoined = false;
+    client.on("connect", () => {
+      if (this.client !== client || this.closed) {
+        client.end("Client closed");
+        return;
+      }
+      this.hypixel.proxy = { ip: client.socket.remoteAddress, port: client.socket.remotePort };
+    });
+    client.on("error", (error) => {
+      const code = "code" in error && typeof error.code === "string" ? error.code : "";
+      transient = transientCodes.has(code);
+      if (!client.socket && this.client === client) {
+        this.client = undefined;
+        this.setState("closed");
+        this.emit("disconnect", "Connection setup failed");
+        client.end("Connection setup failed");
+      }
+      this.emit("error", error);
+    });
+    const handleKick = (packet: { reason?: unknown }): void => {
+      kicked = true;
+      if (typeof packet.reason === "string") kickReason = packet.reason;
+      else if (packet.reason !== undefined) kickReason = JSON.stringify(packet.reason);
+    };
+    client.on("disconnect", handleKick);
+    client.on("kick_disconnect", handleKick);
+    client.on("playerJoin", () => {
+      if (this.client !== client || this.closed) return;
+      joined = true;
+      this.currentUsername = client.username;
+    });
+    client.on("login", () => {
+      if (!joined || this.client !== client || this.closed) return;
+      worldJoined = true;
+      this.attempts = 0;
+      this.setState("ready");
+      this.emit("ready");
+      if (this.client === client && this.stateValue === "ready") this.requestLocation();
+    });
+    client.on("state", (state, previous) => {
+      if (!worldJoined || this.client !== client || this.closed) return;
+      if (state === "configuration") this.setState("connecting");
+      if (state === "play" && previous === "configuration") {
+        this.setState("ready");
+        this.emit("ready");
+        if (this.client === client && this.stateValue === "ready") {
+          this.flushQueue();
+          this.requestLocation();
+        }
+      }
+    });
+    client.on("keep_alive", () => {
+      this.hypixel.proxy.latency = client.latency;
+    });
+    client.on("position", (packet: { teleportId?: number }) => {
+      if (this.client === client && typeof packet.teleportId === "number") {
+        client.write("teleport_confirm", { teleportId: packet.teleportId });
+      }
+    });
+    client.on("respawn", () => {
+      if (this.client === client && this.stateValue === "ready") this.requestLocation();
+    });
+    const render = (message: string): void => {
+      if (this.client !== client) return;
+      try {
+        this.receive(loadChat(client.version).fromNotch(message).toString(), client);
+      } catch (error) {
+        this.emit("error", asError(error));
+      }
+    };
+    client.on("systemChat", (packet: { formattedMessage: string; positionId: number }) => {
+      if (packet.positionId !== 2) render(packet.formattedMessage);
+    });
+    client.on(
+      "playerChat",
+      (packet: { formattedMessage?: string; unsignedContent?: string; plainMessage?: string }) => {
+        const formatted = packet.formattedMessage ?? packet.unsignedContent;
+        if (formatted) render(formatted);
+        else if (packet.plainMessage && this.client === client) this.receive(packet.plainMessage, client);
+      },
+    );
+    client.on("end", (reason) => {
+      if (this.client !== client) return;
+      this.client = undefined;
+      this.hypixel.location = undefined;
+      this.hypixel.proxy = {};
+      this.rejectQueue(new HyFlayerError(HyFlayerErrorMessages.DisconnectedBeforeSend));
+      this.clearLocationRequest();
+      this.emit("disconnect", kickReason ?? reason);
+      if (this.closed || kicked || !transient || this.attempts >= this.maxAttempts) {
+        this.setState("closed");
+        if (!this.closed && !kicked && transient && this.attempts >= this.maxAttempts) {
+          this.emit("error", new HyFlayerError(HyFlayerErrorMessages.ReconnectAttemptsExhausted));
+        }
+        return;
+      }
+      this.attempts += 1;
+      const ceiling = Math.min(this.maxDelay, this.initialDelay * 2 ** (this.attempts - 1));
+      const delay = Math.min(this.maxDelay, Math.round(ceiling * (1 + Math.random() * 0.5)));
+      this.setState("reconnecting");
+      if (this.closed || this.client) return;
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = undefined;
+        if (!this.closed && !this.client) this.open();
+      }, delay);
+      this.emit("reconnect", this.attempts, delay);
+    });
+  }
+
+  private requestLocation(): void {
+    if (this.locationRequested) return;
+    this.locationRequested = true;
+    const source = this.client;
+    this.send("/locraw")
+      .then(() => {
+        if (this.locationRequested && this.client === source) {
+          this.locationTimer = setTimeout(() => this.clearLocationRequest(), 10000);
+        }
+      })
+      .catch((error: unknown) => {
+        if (this.client === source && !this.closed) {
+          this.clearLocationRequest();
+          this.emit("error", asError(error));
+        }
+      });
+  }
+
+  private clearLocationRequest(): void {
+    this.locationRequested = false;
+    if (this.locationTimer) clearTimeout(this.locationTimer);
+    this.locationTimer = undefined;
+  }
+
+  private flushQueue(): void {
+    if (this.sendTimer || !this.queue.length || !this.client || this.stateValue !== "ready") return;
+    const delay = Math.max(0, this.lastSentAt + this.sendInterval - Date.now());
+    if (delay > 0) {
+      this.sendTimer = setTimeout(() => {
+        this.sendTimer = undefined;
+        this.flushQueue();
+      }, delay);
+      return;
+    }
+    const item = this.queue.shift();
+    if (!item) return;
+    try {
+      this.client.chat(item.message);
+      this.lastSentAt = Date.now();
+      item.resolve();
+    } catch (error) {
+      item.reject(asError(error));
+    }
+    this.flushQueue();
+  }
+
+  private rejectQueue(error: Error): void {
+    if (this.sendTimer) clearTimeout(this.sendTimer);
+    this.sendTimer = undefined;
+    for (const item of this.queue.splice(0)) item.reject(error);
+  }
+
+  private receive(raw: string, source: Client): void {
+    const text = raw.replace(/§[0-9a-fk-or]/gi, "");
+    this.emit("rawMessage", text);
+    try {
+      const location = parseLocation(text);
+      if (location) {
+        this.clearLocationRequest();
+        this.hypixel.location = location;
+        this.emit("location", location);
+        return;
+      }
+      const chat = parseChat(text);
+      const membership = parseGuildMembership(text);
+      const lobbyJoin = parseLobbyJoin(text);
+      if (chat) {
+        if (!this.subscribedChannels.has(chat.channel)) return;
+        this.lookup(chat.username).then((profile) => {
+          if (!profile || this.client !== source) return;
+          const event: HyFlayerChatEvent = { ...profile, channel: chat.channel, message: chat.message, raw: text };
+          this.emit("chat", event);
+          this.dispatchCommand(event);
+        });
+      } else if (membership) {
+        if (!this.subscribedChannels.has("guild")) return;
+        this.lookup(membership.username).then((profile) => {
+          if (profile && this.client === source) this.emit(membership.joined ? "guildJoin" : "guildLeave", profile);
+        });
+      } else if (lobbyJoin) {
+        if (!this.subscribedChannels.has("lobby")) return;
+        this.lookup(lobbyJoin).then((profile) => {
+          if (profile && this.client === source) this.emit("lobbyJoin", profile);
+        });
+      }
+    } catch (error) {
+      this.emit("error", asError(error));
+    }
+  }
+
+  private async lookup(username: string): Promise<{ UUID: string; username: string; timestamp: number } | undefined> {
+    try {
+      const result = await this.mowojang.getProfile(username);
+      if (result.error || !result.data)
+        throw new HyFlayerError(HyFlayerErrorMessages.ProfileLookupFailed(username, result.error));
+      return { ...result.data, timestamp: Math.floor(Date.now() / 1000) };
+    } catch (error) {
+      this.emit("error", asError(error));
+    }
+  }
+
+  private dispatchCommand(chat: HyFlayerChatEvent): void {
+    if (!chat.message.startsWith(this.prefix) || chat.username.toLowerCase() === this.currentUsername?.toLowerCase()) {
+      return;
+    }
+    const [name, ...args] = chat.message.slice(this.prefix.length).trim().split(/\s+/);
+    const entry = this.handlers.get(name.toLowerCase());
+    if (!entry) return;
+    Promise.resolve()
+      .then(() =>
+        entry.handler({
+          chat,
+          args,
+          reply: (message) => this.sendChannel(chat.channel, message, chat.username),
+        }),
+      )
+      .catch((error: unknown) => this.emit("error", asError(error)));
+  }
+}
+
+const asError = (error: unknown): Error => (error instanceof Error ? error : new HyFlayerError(String(error)));
+
+export const createBot = (options: HyFlayerBotOptions): Bot => new Bot(options);

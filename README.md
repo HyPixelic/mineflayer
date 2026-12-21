@@ -44,17 +44,17 @@ bot.connect();
 
 HyFlayer manages the Minecraft protocol connection itself. It is NOT a Mineflayer plugin. Microsoft authentication may prompt you to complete device-code sign-in. `createBot` accepts these options:
 
-| Option | Description |
-| --- | --- |
-| `username` | Required account email or username. |
-| `auth` | `"microsoft"` (default) or `"offline"`. |
-| `host`, `port`, `version` | Protocol connection settings. The default host is `mc.hypixel.net`. |
-| `onMsaCode` | Optional callback for Microsoft device-code sign-in. |
-| `chatChannels` | Channels to listen to: `"guild"`, `"officer"`, `"private"`, `"coop"`, and `"lobby"`. Defaults to all channels. |
-| `sendInterval` | Minimum delay in milliseconds between sent messages. Defaults to `1000`. |
-| `queueLimit` | Maximum number of messages waiting to send. Defaults to `100`. |
-| `commandPrefix` | Prefix for registered chat commands. Defaults to `"!"`. |
-| `reconnect` | Reconnection settings: `initialDelay`, `maxDelay`, and `maxAttempts`. Defaults to `1000`, `60000`, and `10`. |
+| Option                    | Description                                                                                                    |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `username`                | Required account email or username.                                                                            |
+| `auth`                    | `"microsoft"` (default) or `"offline"`.                                                                        |
+| `host`, `port`, `version` | Protocol connection settings. The default host is `mc.hypixel.net`.                                            |
+| `onMsaCode`               | Optional callback for Microsoft device-code sign-in.                                                           |
+| `chatChannels`            | Channels to listen to: `"guild"`, `"officer"`, `"private"`, `"coop"`, and `"lobby"`. Defaults to all channels. |
+| `sendInterval`            | Minimum delay in milliseconds between sent messages. Defaults to `1000`.                                       |
+| `queueLimit`              | Maximum number of messages waiting to send. Defaults to `100`.                                                 |
+| `commandPrefix`           | Prefix for registered chat commands. Defaults to `"!"`.                                                        |
+| `reconnect`               | Reconnection settings: `initialDelay`, `maxDelay`, and `maxAttempts`. Defaults to `1000`, `60000`, and `10`.   |
 
 ## Commands
 

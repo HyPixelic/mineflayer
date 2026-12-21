@@ -1,127 +1,156 @@
-# HyPixelic/mineflayer (Hyflayer)
+# HyFlayer
 
-![Version](https://jsr.io/badges/@hypixelic/mineflayer)
-![Downloads](https://jsr.io/badges/@hypixelic/mineflayer/total-downloads)
+![Version](https://jsr.io/badges/@hypixelic/hyflayer)
+![Downloads](https://jsr.io/badges/@hypixelic/hyflayer/total-downloads)
+
+HyFlayer is a TypeScript library for connecting a Minecraft bot to Hypixel, receiving chat and player events, and sending Hypixel commands.
 
 > [!CAUTION]
-> Using Mineflayer and an Minecraft Account to log into Hypixel as a Bot violates Hypixels [Terms of Service](https://hypixel.net/terms).<br/> This may get your Minecraft Account banned if abused for non chat related things that give you an unfair advantage.
+> Using a Minecraft account to log into Hypixel as a bot violates Hypixel's [Terms of Service](https://hypixel.net/terms). This may result in an account ban, especially if used for activities that provide an unfair advantage.
 
-## ✨ Quick Start
+> [!NOTE]
+> This project is not affiliated with or endorsed by [Hypixel, Inc.](https://hypixel.net/).
+
+## Install
 
 [`npm`](https://npmjs.com/) » `npx jsr add @hypixelic/mineflayer`<br/>
 [`pnpm`](https://pnpm.io/) » `pnpm dlx jsr add @hypixelic/mineflayer`<br/>
 [`bun`](https://bun.sh/) » `bunx jsr add @hypixelic/mineflayer`
 
-```TS
-import mineflayer from "mineflayer";
-import { HyFlayer, Bot as HyFlayerBot } from "@hypixelic/mineflayer"
+## Quick start
 
-// The following type trickery is needed as mineflayer isn't really type compatible.
+```ts
+import { createBot } from "@hypixelic/hyflayer";
 
-// @ts-expect-error
-const bot = mineflayer.createBot({
-  host: "hypixel.net",
+const bot = createBot({
   username: "MICROSOFT_ACCOUNT_EMAIL",
   auth: "microsoft",
-  version: "1.8.9",
-}) as HyFlayerBot
-
-const hyflayer = HyFlayer()
-
-// @ts-expect-error
-bot.loadPlugin(hyflayer);
-
-bot.on("HYFLAYER_GUILD_CHAT", (event) => {
-  /*
-  On every Message sent in the Guild Chat you will now receive an Event Object structured like below:
-  {
-    "UUID":"14727faefbdc4aff848cd2713eb9939e",
-    "username":"Pixelic",
-    "message":"Hey",
-    "timestamp":1742216120
-  }
-  */
 });
+
+bot.on("error", (error) => console.error("Bot Error:", error));
+bot.on("state", (state) => console.log("Connection State:", state));
+bot.on("ready", () => {
+  console.log("Connected to Hypixel");
+  bot.commands.sendGuildMessage("Hello from HyFlayer!").catch(console.error);
+});
+bot.on("chat", (event) => {
+  console.log(`[${event.channel}] ${event.username}: ${event.message}`);
+});
+
+bot.connect();
+
+// Call bot.close() when the Bot should disconnect.
 ```
+
+HyFlayer manages the Minecraft protocol connection itself. It is NOT a Mineflayer plugin. Microsoft authentication may prompt you to complete device-code sign-in. `createBot` accepts these options:
+
+| Option | Description |
+| --- | --- |
+| `username` | Required account email or username. |
+| `auth` | `"microsoft"` (default) or `"offline"`. |
+| `host`, `port`, `version` | Protocol connection settings. The default host is `mc.hypixel.net`. |
+| `onMsaCode` | Optional callback for Microsoft device-code sign-in. |
+| `chatChannels` | Channels to listen to: `"guild"`, `"officer"`, `"private"`, `"coop"`, and `"lobby"`. Defaults to all channels. |
+| `sendInterval` | Minimum delay in milliseconds between sent messages. Defaults to `1000`. |
+| `queueLimit` | Maximum number of messages waiting to send. Defaults to `100`. |
+| `commandPrefix` | Prefix for registered chat commands. Defaults to `"!"`. |
+| `reconnect` | Reconnection settings: `initialDelay`, `maxDelay`, and `maxAttempts`. Defaults to `1000`, `60000`, and `10`. |
 
 ## Commands
 
-Commands are available through the `bot.commands` object:
-
-```TS
-bot.commands.inviteToParty("Pixelic");
-```
+All built-in commands are available through `bot.commands`. They return `Promise<void>` and reject if the bot is not ready or the message cannot be queued.
 
 ### Messaging
 
-- `bot.commands.sendPrivateMessage(player, message)`
-- `bot.commands.replyToPrivateMessage(message)`
-- `bot.commands.sendPartyMessage(message)`
-- `bot.commands.sendGuildMessage(message)`
-- `bot.commands.sendGuildOfficerMessage(message)`
-- `bot.commands.sendSkyblockCoopMessage(message)`
+- `sendPrivateMessage(player, message)`
+- `replyToPrivateMessage(message)`
+- `sendPartyMessage(message)`
+- `sendGuildMessage(message)`
+- `sendGuildOfficerMessage(message)`
+- `sendSkyblockCoopMessage(message)`
 
 ### Friends
 
-- `bot.commands.addFriend(player)`
-- `bot.commands.denyFriend()`
-- `bot.commands.removeFriend(player)`
-- `bot.commands.removeAllFriends()`
-- `bot.commands.getFriends()`
+- `addFriend(player)`
+- `denyFriend()`
+- `removeFriend(player)`
+- `removeAllFriends()`
+- `getFriends()`
 
 ### Party
 
-- `bot.commands.inviteToParty(player)`
-- `bot.commands.removeFromParty(player)`
-- `bot.commands.leaveParty()`
-- `bot.commands.disbandParty()`
-- `bot.commands.kickOfflinePartyMembers()`
-- `bot.commands.warpParty()`
-- `bot.commands.getPartyMembers()`
+- `inviteToParty(player)`
+- `removeFromParty(player)`
+- `leaveParty()`
+- `disbandParty()`
+- `kickOfflinePartyMembers()`
+- `warpParty()`
+- `getPartyMembers()`
 
 ### Guild
 
-- `bot.commands.sendGuildMessage(message)`
-- `bot.commands.sendGuildOfficerMessage(message)`
-- `bot.commands.toggleGuildSlowChat()`
-- `bot.commands.muteGuildChat(duration)`
-- `bot.commands.muteGuildMember(member, duration)`
-- `bot.commands.unmuteGuildChat()`
-- `bot.commands.unmuteGuildMember(member)`
-- `bot.commands.getGuildInfo()`
-- `bot.commands.getGuildMembers()`
-- `bot.commands.getGuildMember(member)`
-- `bot.commands.inviteToGuild(member)`
-- `bot.commands.kickFromGuild(member)`
-- `bot.commands.promoteGuildMember(member)`
-- `bot.commands.demoteGuildMember(member)`
+- `sendGuildMessage(message)`
+- `sendGuildOfficerMessage(message)`
+- `toggleGuildSlowChat()`
+- `muteGuildChat(duration)`
+- `muteGuildMember(member, duration)`
+- `unmuteGuildChat()`
+- `unmuteGuildMember(member)`
+- `getGuildInfo()`
+- `getGuildMembers()`
+- `getGuildMember(member)`
+- `inviteToGuild(member)`
+- `kickFromGuild(member)`
+- `promoteGuildMember(member)`
+- `demoteGuildMember(member)`
 
-### Ignore List
+### Ignore List and Social
 
-- `bot.commands.addIgnore(player)`
-- `bot.commands.removeIgnore(player)`
-- `bot.commands.getIgnores()`
+- `addIgnore(player)`, `removeIgnore(player)`, `getIgnores()`
+- `boop(player)`, `cookie(player)`, `hug(player)`
 
-### Social
+### Navigation and Chat
 
-- `bot.commands.boop(player)`
-- `bot.commands.cookie(player)`
-- `bot.commands.hug(player)`
+- `lobby(lobbyName?)`
+- `toggleChat()`
+- `sendHypixelCommand(command, args?)`
 
-### Navigation And Chat
+## Custom chat commands
 
-- `bot.commands.lobby(lobbyName)`
-- `bot.commands.toggleChat()`
-- `bot.commands.sendHypixelCommand(command, args)`
+Register a handler to respond to messages beginning with the configured prefix. The handler receives the chat event, parsed string arguments, and a `reply` helper:
 
-`lobbyName` accepts Hypixel lobby IDs and aliases such as `"bedwars"`, `"skyblock"`, and `"SkyBlock"`.
+```ts
+bot.registerCommand("ping", async ({ reply }) => {
+  await reply("Pong!");
+});
+```
 
-## ⚙️ Development
+For typed arguments, aliases, and automatic usage replies, use `defineCommand`:
 
-- `pnpm install`: Installs all required dependencies
-- `pnpm build`: Runs the TypeScript compiler
-- `pnpm test`: Runs the local mocked command tests
-- `pnpm test:live`: Launches the Mineflayer Bot for live testing
+```ts
+import { createBot, defineCommand } from "@hypixelic/hyflayer";
 
-> [!NOTE]
-> This Project is not affiliated or endorsed by [Hypixel, Inc.](https://hypixel.net/)
+const bot = createBot({ username: "MICROSOFT_ACCOUNT_EMAIL" });
+const greet = defineCommand({
+  name: "greet",
+  aliases: ["hello"],
+  args: [
+    { name: "player", type: "string" },
+    { name: "message", type: "string", rest: true },
+  ],
+  async handler({ args, reply }) {
+    await reply(`Hello ${args.player}: ${args.message}`);
+  },
+});
+
+bot.registerCommand(greet);
+```
+
+Use `unregisterCommand(name)` to unregister a command and all its aliases.
+
+## Development
+
+- `pnpm install` installs dependencies.
+- `pnpm build` compiles the TypeScript source.
+- `pnpm test` builds, type-checks the consumer example, and runs the local tests.
+- `pnpm test:live` starts a live test client; set `MICROSOFT_ACCOUNT_EMAIL` in `.env` first.

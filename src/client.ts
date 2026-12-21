@@ -16,10 +16,12 @@ import type {
   HyFlayerCommands,
   HyFlayerLocation,
   HyFlayerPendingMessage,
+  HyFlayerStatusMessage,
 } from "./types.js";
 import { parseChat, parseGuildMembership, parseLobbyJoin, parseLocation } from "./modules/chat.js";
 import { createCommands } from "./modules/commands.js";
 import { commandGuardMessages } from "./modules/messages.js";
+import { parseStatusMessages } from "./modules/schema.js";
 
 const transientCodes = new Set(["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH", "EPIPE"]);
 const chatChannels = new Set<HyFlayerChannel>(["GUILD", "OFFICER", "PRIVATE", "COOP", "LOBBY"]);
@@ -45,6 +47,17 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
   private readonly maxDelay: number;
   private readonly maxAttempts: number;
   private readonly prefix: string;
+  private readonly joinMessages: readonly {
+    message: string;
+    channels: readonly HyFlayerChannel[];
+    users?: readonly Player[];
+  }[];
+  private readonly leaveMessages: readonly {
+    message: string;
+    channels: readonly HyFlayerChannel[];
+    users?: readonly Player[];
+  }[];
+  private readonly joinedClients = new WeakSet<Client>();
   private readonly handlers = new Map<string, { handler: HyFlayerCommandHandler; names: readonly string[] }>();
   private readonly commandGuardStates = new WeakMap<
     HyFlayerDefinedCommand,
@@ -98,6 +111,8 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
     if (!this.prefix || /\s/.test(this.prefix)) {
       throw new HyFlayerError(HyFlayerErrorMessages.InvalidCommandPrefix);
     }
+    this.joinMessages = this.normalizeStatusMessages(this.collectStatusMessages("join"));
+    this.leaveMessages = this.normalizeStatusMessages(this.collectStatusMessages("leave"));
   }
 
   get state(): HyFlayerConnectionState {
@@ -116,6 +131,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
     this.closed = true;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
+    if (this.stateValue === "READY" && this.client) this.sendStatusMessages(this.leaveMessages, this.client);
     this.rejectQueue(new HyFlayerError(HyFlayerErrorMessages.ClosedBeforeSend));
     this.clearLocationRequest();
     const client = this.client;
@@ -303,7 +319,10 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
       this.attempts = 0;
       this.setState("READY");
       this.emit("ready");
-      if (this.client === client && this.stateValue === "READY") this.requestLocation();
+      if (this.client === client && this.stateValue === "READY") {
+        this.sendJoinMessages(client);
+        this.requestLocation();
+      }
     });
     client.on("state", (state, previous) => {
       if (!worldJoined || this.client !== client || this.closed) return;
@@ -312,6 +331,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
         this.setState("READY");
         this.emit("ready");
         if (this.client === client && this.stateValue === "READY") {
+          this.sendJoinMessages(client);
           this.flushQueue();
           this.requestLocation();
         }
@@ -348,6 +368,79 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
       },
     );
     client.on("end", handleEnd);
+  }
+
+  private collectStatusMessages(kind: "join" | "leave"): readonly HyFlayerStatusMessage[] {
+    return kind === "join" ? (this.options.joinMessages ?? []) : (this.options.leaveMessages ?? []);
+  }
+
+  private normalizeStatusMessages(
+    sources: readonly HyFlayerStatusMessage[],
+  ): readonly { message: string; channels: readonly HyFlayerChannel[]; users?: readonly Player[] }[] {
+    const parsed = parseStatusMessages(sources);
+    if (!parsed) throw new HyFlayerError(HyFlayerErrorMessages.InvalidStatusMessages);
+    return parsed.map((source) => {
+      const channels: HyFlayerChannel[] = source.channel
+        ? [source.channel]
+        : source.channels
+          ? [...source.channels]
+          : source.users
+            ? ["PRIVATE"]
+            : ["GUILD"];
+      return {
+        message: source.message,
+        channels,
+        users: source.users ? [...source.users] : undefined,
+      };
+    });
+  }
+
+  private sendJoinMessages(client: Client): void {
+    if (!this.joinMessages.length || this.joinedClients.has(client)) return;
+    this.joinedClients.add(client);
+    for (const entry of this.joinMessages) {
+      for (const channel of new Set(entry.channels)) {
+        if (channel === "PRIVATE") {
+          for (const user of entry.users ?? []) {
+            this.sendChannel(channel, entry.message, user).catch((error: unknown) => {
+              if (this.client === client && !this.closed) this.emit("error", asError(error));
+            });
+          }
+        } else {
+          this.sendChannel(channel, entry.message).catch((error: unknown) => {
+            if (this.client === client && !this.closed) this.emit("error", asError(error));
+          });
+        }
+      }
+    }
+  }
+
+  private sendStatusMessages(
+    messages: readonly { message: string; channels: readonly HyFlayerChannel[]; users?: readonly Player[] }[],
+    client: Client,
+  ): void {
+    for (const entry of messages) {
+      for (const channel of new Set(entry.channels)) {
+        const recipients = channel === "PRIVATE" ? (entry.users ?? []) : [undefined];
+        for (const recipient of recipients) {
+          const text =
+            channel === "LOBBY"
+              ? `/ac ${entry.message}`
+              : channel === "GUILD"
+                ? `/gc ${entry.message}`
+                : channel === "OFFICER"
+                  ? `/oc ${entry.message}`
+                  : channel === "COOP"
+                    ? `/coop ${entry.message}`
+                    : `/msg ${recipient} ${entry.message}`;
+          try {
+            client.chat(text);
+          } catch (error) {
+            this.emit("error", asError(error));
+          }
+        }
+      }
+    }
   }
 
   private requestLocation(): void {

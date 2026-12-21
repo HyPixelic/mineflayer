@@ -144,6 +144,15 @@ export interface HyFlayerDefinedCommand {
   ): Promise<void>;
 }
 
+export interface HyFlayerStatusMessageTarget {
+  message: string;
+  channel?: HyFlayerChannel;
+  channels?: readonly HyFlayerChannel[];
+  users?: readonly Player[];
+}
+
+export type HyFlayerStatusMessage = HyFlayerStatusMessageTarget;
+
 export interface HyFlayerBotOptions {
   username: string;
   host?: string;
@@ -157,6 +166,8 @@ export interface HyFlayerBotOptions {
   sendInterval?: number;
   queueLimit?: number;
   commandPrefix?: string;
+  joinMessages?: readonly HyFlayerStatusMessage[];
+  leaveMessages?: readonly HyFlayerStatusMessage[];
   reconnect?: {
     initialDelay?: number;
     maxDelay?: number;

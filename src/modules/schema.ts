@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { HyFlayerError, HyFlayerErrorMessages } from "../errors.js";
-import type { HyFlayerChannel, HyFlayerCommandOptions } from "../types.js";
+import type { HyFlayerChannel, HyFlayerCommandOptions, HyFlayerStatusMessage } from "../types.js";
 
 const isPlainObject = (value: unknown): value is Record<PropertyKey, unknown> =>
   value !== null &&
@@ -41,6 +41,31 @@ const usageLimitSchema = z
     scope: z.enum(["GLOBAL", "USER", "COMBINED"]),
   })
   .strict();
+
+const statusMessageChannelsSchema = z.array(z.enum(["GUILD", "OFFICER", "PRIVATE", "COOP", "LOBBY"])).min(1);
+const statusUsernameSchema = z.string().regex(/^[A-Za-z0-9_]{1,16}$/);
+const statusMessageSchema = z
+  .object({
+    message: z
+      .string()
+      .max(256)
+      .refine((value) => value.trim().length > 0)
+      .refine((value) => !/[\u0000-\u001f\u007f]/.test(value)),
+    channel: z.enum(["GUILD", "OFFICER", "PRIVATE", "COOP", "LOBBY"]).optional(),
+    channels: statusMessageChannelsSchema.optional(),
+    users: z.array(statusUsernameSchema).min(1).optional(),
+  })
+  .strict()
+  .refine((value) =>
+    value.users !== undefined
+      ? value.channel === undefined && value.channels === undefined
+      : value.channel !== undefined
+        ? value.channel !== "PRIVATE" && value.channels === undefined
+        : value.channels !== undefined &&
+          value.channels.length > 0 &&
+          value.channels.every((channel) => channel !== "PRIVATE"),
+  );
+const statusMessagesSchema = z.array(statusMessageSchema);
 const commandOptionsSchema = z
   .object({
     permissions: permissionsSchema.optional(),
@@ -70,4 +95,9 @@ export const validateCommandChannels = (channels: readonly HyFlayerChannel[] | u
   if (!Array.isArray(channels) || !commandChannelsSchema.safeParse(channels).success) {
     throw new HyFlayerError(HyFlayerErrorMessages.InvalidCommandChannels);
   }
+};
+
+export const parseStatusMessages = (messages: unknown): readonly HyFlayerStatusMessage[] | undefined => {
+  const result = statusMessagesSchema.safeParse(messages);
+  return result.success ? result.data : undefined;
 };

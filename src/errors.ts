@@ -41,4 +41,5 @@ export const HyFlayerErrorMessages = {
   InvalidHypixelCommand: "Hypixel command must not be empty or contain spaces",
   InvalidHypixelCommandCharacters: "Hypixel command contains invalid characters",
   InvalidPrivateRecipient: "Invalid private message recipient",
+  InvalidStatusMessages: "Configured status messages must contain valid channel targets",
 } as const;

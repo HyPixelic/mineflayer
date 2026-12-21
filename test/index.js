@@ -46,7 +46,7 @@ bot.on("guildJoin", (event) => console.log("Guild join:", JSON.stringify(event))
 bot.on("guildLeave", (event) => console.log("Guild leave:", JSON.stringify(event)));
 bot.on("lobbyJoin", (event) => console.log("Lobby join:", JSON.stringify(event)));
 bot.on("ready", () => {
-  void bot.send("/locraw").catch((error) => {
+  bot.send("/locraw").catch((error) => {
     console.error("Live test failed:", error.message);
     close();
     process.exitCode = 1;

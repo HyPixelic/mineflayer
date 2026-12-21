@@ -1,5 +1,5 @@
 export const commandGuardMessages = {
-  permissionDenied: "You cannot use this command.",
-  cooldown: "Please wait before using this command again.",
-  usageLimit: "This command has reached its limit.",
+  permissionDenied: "You are not allowed to execute this Command.",
+  cooldown: "Please wait before using this Command again.",
+  usageLimit: "This Command has reached its limit.",
 } as const;

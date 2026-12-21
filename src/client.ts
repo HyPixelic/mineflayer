@@ -28,6 +28,7 @@ const chatChannels = new Set<HyFlayerChannel>(["GUILD", "OFFICER", "PRIVATE", "C
 const maxTimerDelay = 2147483647;
 const joinMessageDelay = 3000;
 const closeMessageDelay = 500;
+const repeatWindow = 10;
 const loadChat = prismarineChat as unknown as typeof import("prismarine-chat").default;
 
 export class Bot extends EventEmitter<HyFlayerBotEvents> {
@@ -75,6 +76,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
   private locationTimer?: NodeJS.Timeout;
   private locationRequested = false;
   private lastSentAt = 0;
+  private readonly recentChat: string[] = [];
   private attempts = 0;
   private closed = false;
   private currentUsername?: string;
@@ -502,8 +504,15 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
     }
     const item = this.queue.shift();
     if (!item) return;
+    const isChat = item.message !== "/locraw";
+    const repeats = isChat ? this.recentChat.filter((message) => message === item.message).length : 0;
+    const outgoing = isChat ? item.message + ".".repeat(repeats) : item.message;
     try {
-      this.client.chat(item.message);
+      this.client.chat(outgoing);
+      if (isChat) {
+        this.recentChat.push(item.message);
+        if (this.recentChat.length > repeatWindow) this.recentChat.shift();
+      }
       this.lastSentAt = Date.now();
       item.resolve();
     } catch (error) {

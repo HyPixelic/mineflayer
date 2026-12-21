@@ -1,4 +1,5 @@
 import { HyFlayerError, HyFlayerErrorMessages } from "../errors.js";
+import { validateCommandOptions } from "./schema.js";
 import type {
   HyFlayerCommandArgument,
   HyFlayerCommandDefinition,
@@ -33,17 +34,7 @@ const validateDefinition = <Arguments extends readonly HyFlayerCommandArgument[]
   ) {
     throw new HyFlayerError(HyFlayerErrorMessages.InvalidCommandUsage);
   }
-  if (
-    definition.options !== undefined &&
-    (definition.options === null ||
-      typeof definition.options !== "object" ||
-      (Object.getPrototypeOf(definition.options) !== Object.prototype &&
-        Object.getPrototypeOf(definition.options) !== null) ||
-      Reflect.ownKeys(definition.options).length !== 0)
-  ) {
-    throw new HyFlayerError(HyFlayerErrorMessages.InvalidCommandOptions);
-  }
-
+  validateCommandOptions(definition.options);
   validateArguments(definition.args);
 };
 
@@ -123,16 +114,31 @@ export const defineCommand = <const Arguments extends readonly HyFlayerCommandAr
   const args = definition.args.map((argument) => ({ ...argument }));
   const handler = definition.handler;
   const usage = definition.usage;
+  const options = definition.options
+    ? {
+        ...definition.options,
+        permissions: definition.options.permissions
+          ? {
+              ...definition.options.permissions,
+              users: definition.options.permissions.users ? [...definition.options.permissions.users] : undefined,
+            }
+          : undefined,
+        cooldown: definition.options.cooldown ? { ...definition.options.cooldown } : undefined,
+        usageLimit: definition.options.usageLimit ? { ...definition.options.usageLimit } : undefined,
+      }
+    : undefined;
 
   return {
     name,
     aliases,
-    async execute(context, prefix) {
+    options,
+    async execute(context, prefix, beforeHandler) {
       const parsed = parseArguments(args, context.args);
       if (!parsed) {
         await context.reply(`Usage: ${usage ?? formatUsage(prefix, name, args)}`);
         return;
       }
+      if (beforeHandler && !(await beforeHandler())) return;
       await handler({ ...context, args: parsed as HyFlayerParsedArguments<Arguments> });
     },
   };

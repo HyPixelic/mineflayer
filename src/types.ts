@@ -109,16 +109,37 @@ export interface HyFlayerCommandDefinition<Arguments extends readonly HyFlayerCo
   aliases?: readonly string[];
   args: Arguments;
   usage?: string;
-  options?: Record<string, never>;
+  options?: HyFlayerCommandOptions;
   handler(
     context: Omit<HyFlayerCommandContext, "args"> & { args: HyFlayerParsedArguments<Arguments> },
   ): void | Promise<void>;
 }
 
+export interface HyFlayerCommandOptions {
+  permissions?: {
+    users?: readonly string[];
+    check?: (context: HyFlayerCommandContext) => boolean | Promise<boolean>;
+  };
+  cooldown?: {
+    duration: number;
+    scope: "GLOBAL" | "USER";
+  };
+  usageLimit?: {
+    limit: number;
+    window: number;
+    scope: "GLOBAL" | "USER" | "COMBINED";
+  };
+}
+
 export interface HyFlayerDefinedCommand {
   readonly name: string;
   readonly aliases: readonly string[];
-  execute(context: HyFlayerCommandContext, prefix: string): Promise<void>;
+  readonly options?: HyFlayerCommandOptions;
+  execute(
+    context: HyFlayerCommandContext,
+    prefix: string,
+    beforeHandler?: () => boolean | Promise<boolean>,
+  ): Promise<void>;
 }
 
 export interface HyFlayerBotOptions {

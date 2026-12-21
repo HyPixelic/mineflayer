@@ -34,7 +34,7 @@ export const HyFlayerErrorMessages = {
   InvalidCommandAliases: "Invalid Bot command aliases",
   InvalidCommandArguments: "Bot command arguments must be an array",
   InvalidCommandUsage: "Invalid Bot command usage",
-  InvalidCommandOptions: "Bot command options must be an empty object",
+  InvalidCommandOptions: "Invalid Bot command guard options",
   InvalidCommandArgument: "Invalid Bot command argument",
   RequiredArgumentsAfterOptional: "Required Bot command arguments must precede optional arguments",
   InvalidHypixelCommand: "Hypixel command must not be empty or contain spaces",

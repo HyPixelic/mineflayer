@@ -19,6 +19,7 @@ import type {
 } from "./types.js";
 import { parseChat, parseGuildMembership, parseLobbyJoin, parseLocation } from "./modules/chat.js";
 import { createCommands } from "./modules/commands.js";
+import { commandGuardMessages } from "./modules/messages.js";
 
 const transientCodes = new Set(["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH", "EPIPE"]);
 const chatChannels = new Set<HyFlayerChannel>(["GUILD", "OFFICER", "PRIVATE", "COOP", "LOBBY"]);
@@ -42,6 +43,10 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
   private readonly maxAttempts: number;
   private readonly prefix: string;
   private readonly handlers = new Map<string, { handler: HyFlayerCommandHandler; names: readonly string[] }>();
+  private readonly commandGuardStates = new WeakMap<
+    HyFlayerDefinedCommand,
+    { cooldowns: Map<string, number>; globalUses: number[]; userUses: Map<string, number[]> }
+  >();
   private readonly queue: HyFlayerPendingMessage[] = [];
   private client?: Client;
   private stateValue: HyFlayerConnectionState = "IDLE";
@@ -173,7 +178,14 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
       normalized.push(key);
     }
     const commandHandler = defined
-      ? (context: HyFlayerCommandContext) => defined.execute(context, this.prefix)
+      ? (context: HyFlayerCommandContext) =>
+          defined.execute(
+            context,
+            this.prefix,
+            defined.options?.permissions || defined.options?.cooldown || defined.options?.usageLimit
+              ? () => this.checkCommandGuards(defined, context)
+              : undefined,
+          )
       : handler;
     if (typeof commandHandler !== "function") throw new HyFlayerError(HyFlayerErrorMessages.InvalidCommandHandler);
     const entry = { handler: commandHandler, names: normalized };
@@ -442,6 +454,83 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
         }),
       )
       .catch((error: unknown) => this.emit("error", asError(error)));
+  }
+
+  private async checkCommandGuards(command: HyFlayerDefinedCommand, context: HyFlayerCommandContext): Promise<boolean> {
+    const options = command.options;
+    if (!options) return true;
+
+    const permissions = options.permissions;
+    if (permissions) {
+      const usernameAllowed = permissions.users?.some(
+        (user) =>
+          user.toLowerCase() === context.chat.username.toLowerCase() ||
+          user.toLowerCase() === context.chat.UUID.toLowerCase(),
+      );
+      const callbackAllowed = !usernameAllowed && permissions.check ? await permissions.check(context) : false;
+      if (!usernameAllowed && !callbackAllowed) {
+        await context.reply(commandGuardMessages.permissionDenied);
+        return false;
+      }
+    }
+
+    const cooldown = options.cooldown;
+    const usageLimit = options.usageLimit;
+    if (!cooldown && !usageLimit) return true;
+
+    const now = Date.now();
+    const userKey = context.chat.UUID.toLowerCase();
+    let state = this.commandGuardStates.get(command);
+    if (!state) {
+      state = { cooldowns: new Map(), globalUses: [], userUses: new Map() };
+      this.commandGuardStates.set(command, state);
+    }
+
+    for (const [key, expiresAt] of state.cooldowns) {
+      if (expiresAt <= now) state.cooldowns.delete(key);
+    }
+
+    const cooldownKey = cooldown?.scope === "USER" ? userKey : "global";
+    if (cooldown) {
+      const expiresAt = state.cooldowns.get(cooldownKey);
+      if (expiresAt !== undefined && expiresAt > now) {
+        await context.reply(commandGuardMessages.cooldown);
+        return false;
+      }
+    }
+
+    let userUses: number[] | undefined;
+    if (usageLimit) {
+      const expiresBefore = now - usageLimit.window;
+      if (usageLimit.scope === "GLOBAL" || usageLimit.scope === "COMBINED") {
+        state.globalUses = state.globalUses.filter((timestamp) => timestamp > expiresBefore);
+      }
+      if (usageLimit.scope === "USER" || usageLimit.scope === "COMBINED") {
+        for (const [key, timestamps] of state.userUses) {
+          const activeUses = timestamps.filter((timestamp) => timestamp > expiresBefore);
+          if (activeUses.length) state.userUses.set(key, activeUses);
+          else state.userUses.delete(key);
+        }
+        userUses = state.userUses.get(userKey) ?? [];
+      }
+      const globalExceeded =
+        (usageLimit.scope === "GLOBAL" || usageLimit.scope === "COMBINED") &&
+        state.globalUses.length >= usageLimit.limit;
+      const userExceeded =
+        (usageLimit.scope === "USER" || usageLimit.scope === "COMBINED") && (userUses?.length ?? 0) >= usageLimit.limit;
+      if (globalExceeded || userExceeded) {
+        await context.reply(commandGuardMessages.usageLimit);
+        return false;
+      }
+    }
+
+    if (cooldown) state.cooldowns.set(cooldownKey, now + cooldown.duration);
+    if (usageLimit) {
+      if (usageLimit.scope === "GLOBAL" || usageLimit.scope === "COMBINED") state.globalUses.push(now);
+      userUses?.push(now);
+      if (userUses) state.userUses.set(userKey, userUses);
+    }
+    return true;
   }
 }
 

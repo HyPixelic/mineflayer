@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline";
 import minecraftProtocol from "minecraft-protocol";
-import { createBot } from "../dist/src/index.js";
+import { createBot, defineCommand } from "../dist/src/index.js";
 import prismarineChat from "prismarine-chat";
 
 if (!process.env.MICROSOFT_ACCOUNT_EMAIL) {
@@ -55,6 +55,38 @@ bot.on("ready", () => {
 bot.on("location", (location) => {
   console.log("Location:", JSON.stringify(location));
 });
+
+bot.registerCommand(
+  defineCommand({
+    name: "gd",
+    args: [],
+    options: { permissions: { check: ({ chat }) => chat.channel === "GUILD" } },
+    handler: ({ reply }) => reply("Permission demo accepted in guild chat."),
+  }),
+);
+bot.registerCommand(
+  defineCommand({
+    name: "cd",
+    args: [],
+    options: {
+      permissions: { check: ({ chat }) => chat.channel === "GUILD" },
+      cooldown: { duration: 10_000, scope: "USER" },
+    },
+    handler: ({ reply }) => reply("Cooldown demo accepted."),
+  }),
+);
+bot.registerCommand(
+  defineCommand({
+    name: "ld",
+    args: [],
+    options: {
+      permissions: { check: ({ chat }) => chat.channel === "GUILD" },
+      usageLimit: { limit: 3, window: 60_000, scope: "USER" },
+    },
+    handler: ({ reply }) => reply("Usage-limit demo accepted."),
+  }),
+);
+
 input.on("line", (line) => {
   if (!line.trim()) return;
   void bot.send(line).catch((error) => console.error("Send failed:", error.message));

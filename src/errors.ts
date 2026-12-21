@@ -17,7 +17,7 @@ export const HyFlayerErrorMessages = {
   InvalidCommandPrefix: "Configured commandPrefix must not be empty and contain no whitespace",
   AlreadyConnecting: "Bot is already connecting",
   ClosedBeforeSend: "Bot closed before message was sent",
-  InvalidMessage: "Message must be shorter than 256 Characters without control Characters",
+  InvalidMessage: "Message must be at most 256 Characters without control Characters",
   BotNotReady: "Bot is not ready",
   QueueFull: "Outgoing message queue is full",
   EmptyChatMessage: "Chat message must not be empty",

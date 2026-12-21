@@ -13,9 +13,9 @@ HyFlayer is a TypeScript library for connecting a Minecraft bot to Hypixel, rece
 
 ## Install
 
-[`npm`](https://npmjs.com/) » `npx jsr add @hypixelic/mineflayer`<br/>
-[`pnpm`](https://pnpm.io/) » `pnpm dlx jsr add @hypixelic/mineflayer`<br/>
-[`bun`](https://bun.sh/) » `bunx jsr add @hypixelic/mineflayer`
+[`npm`](https://npmjs.com/) » `npx jsr add @hypixelic/hyflayer`<br/>
+[`pnpm`](https://pnpm.io/) » `pnpm dlx jsr add @hypixelic/hyflayer`<br/>
+[`bun`](https://bun.sh/) » `bunx jsr add @hypixelic/hyflayer`
 
 ## Quick start
 

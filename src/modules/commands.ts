@@ -1,3 +1,4 @@
+import { validate } from "mowojang";
 import type { Player } from "mowojang";
 import { HyFlayerError, HyFlayerErrorMessages } from "../errors.js";
 import type { HyFlayerCommands, HyFlayerGuildMuteDurations, HyFlayerLobbyName } from "../types.js";
@@ -5,7 +6,10 @@ import type { HyFlayerCommands, HyFlayerGuildMuteDurations, HyFlayerLobbyName } 
 // ASCII Controls Characters from NUL (0x00) to Seperator (0x1F) and DEL (0x7F).
 const asciiControlCharacters = /[\u0000-\u001f\u007f]/;
 
-export const createCommands = (send: (message: string) => Promise<void>): HyFlayerCommands => {
+export const createCommands = (
+  send: (message: string) => Promise<void>,
+  resolveUsername: (uuid: string) => Promise<string | null>,
+): HyFlayerCommands => {
   const sendHypixelCommand = async (command: string, args: readonly string[] = []): Promise<void> => {
     const normalized = command.trim().replace(/^\/+/, "");
     if (!normalized || /\s/.test(normalized)) throw new HyFlayerError(HyFlayerErrorMessages.InvalidHypixelCommand);
@@ -59,10 +63,14 @@ export const createCommands = (send: (message: string) => Promise<void>): HyFlay
     kickFromGuild: (member: Player) => sendHypixelCommand("g", ["kick", member]),
     promoteGuildMember: (member: Player) => sendHypixelCommand("g", ["promote", member]),
     demoteGuildMember: (member: Player) => sendHypixelCommand("g", ["demote", member]),
-    sendPrivateMessage: (player: Player, message: string) => {
-      if (!/^[A-Za-z0-9_]{1,16}$/.test(player))
-        return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.InvalidPrivateRecipient));
-      return sendMessage("msg", [player], message);
+    sendPrivateMessage: async (player: Player, message: string) => {
+      if (!validate.player(player, 1)) throw new HyFlayerError(HyFlayerErrorMessages.InvalidPrivateRecipient);
+      if (!message.trim()) throw new HyFlayerError(HyFlayerErrorMessages.EmptyChatMessage);
+      const recipient = validate.UUID(player) ? await resolveUsername(player) : player;
+      if (!recipient || !validate.username(recipient, 1)) {
+        throw new HyFlayerError(HyFlayerErrorMessages.InvalidPrivateRecipient);
+      }
+      return sendMessage("msg", [recipient], message);
     },
     sendSkyblockCoopMessage: (message: string) => sendMessage("coop", [], message),
   };

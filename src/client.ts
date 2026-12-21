@@ -27,7 +27,10 @@ const maxTimerDelay = 2147483647;
 const loadChat = prismarineChat as unknown as typeof import("prismarine-chat").default;
 
 export class Bot extends EventEmitter<HyFlayerBotEvents> {
-  public readonly commands: HyFlayerCommands = createCommands((message) => this.send(message));
+  public readonly commands: HyFlayerCommands = createCommands(
+    (message) => this.send(message),
+    (uuid) => this.mowojang.getUsername(uuid),
+  );
   public readonly mowojang: NonNullable<HyFlayerBotOptions["mowojang"]>;
   public readonly hypixel: {
     location?: HyFlayerLocation;

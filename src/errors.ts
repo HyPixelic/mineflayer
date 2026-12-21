@@ -8,7 +8,7 @@ export class HyFlayerError extends Error {
 export const HyFlayerErrorMessages = {
   UsernameRequired: "A Minecraft Account Username is required",
   InvalidChatChannels: "Configured chatChannels must be an array of supported chat channels",
-  InvalidSendInterval: " Configured sendInterval must be a safe integer between 0 and 2147483647 milliseconds",
+  InvalidSendInterval: "Configured sendInterval must be a safe integer between 0 and 2147483647 milliseconds",
   InvalidQueueLimit: "Configured queueLimit must be a positive safe integer",
   InvalidReconnectInitialDelay: "Configured reconnect.initialDelay must be a positive safe integer in milliseconds",
   InvalidReconnectMaxDelay:

@@ -26,6 +26,7 @@ import { parseStatusMessages } from "./modules/schema.js";
 const transientCodes = new Set(["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH", "EPIPE"]);
 const chatChannels = new Set<HyFlayerChannel>(["GUILD", "OFFICER", "PRIVATE", "COOP", "LOBBY"]);
 const maxTimerDelay = 2147483647;
+const joinMessageDelay = 3000;
 const loadChat = prismarineChat as unknown as typeof import("prismarine-chat").default;
 
 export class Bot extends EventEmitter<HyFlayerBotEvents> {
@@ -68,6 +69,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
   private stateValue: HyFlayerConnectionState = "IDLE";
   private retryTimer?: NodeJS.Timeout;
   private sendTimer?: NodeJS.Timeout;
+  private joinMessageTimer?: NodeJS.Timeout;
   private locationTimer?: NodeJS.Timeout;
   private locationRequested = false;
   private lastSentAt = 0;
@@ -131,6 +133,8 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
     this.closed = true;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
+    if (this.joinMessageTimer) clearTimeout(this.joinMessageTimer);
+    this.joinMessageTimer = undefined;
     if (this.stateValue === "READY" && this.client) this.sendStatusMessages(this.leaveMessages, this.client);
     this.rejectQueue(new HyFlayerError(HyFlayerErrorMessages.ClosedBeforeSend));
     this.clearLocationRequest();
@@ -261,6 +265,8 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
     let worldJoined = false;
     const handleEnd = (reason: string): void => {
       if (this.client !== client) return;
+      if (this.joinMessageTimer) clearTimeout(this.joinMessageTimer);
+      this.joinMessageTimer = undefined;
       this.client = undefined;
       this.hypixel.location = undefined;
       this.hypixel.proxy = {};
@@ -398,21 +404,26 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
   private sendJoinMessages(client: Client): void {
     if (!this.joinMessages.length || this.joinedClients.has(client)) return;
     this.joinedClients.add(client);
-    for (const entry of this.joinMessages) {
-      for (const channel of new Set(entry.channels)) {
-        if (channel === "PRIVATE") {
-          for (const user of entry.users ?? []) {
-            this.sendChannel(channel, entry.message, user).catch((error: unknown) => {
+    if (this.joinMessageTimer) clearTimeout(this.joinMessageTimer);
+    this.joinMessageTimer = setTimeout(() => {
+      this.joinMessageTimer = undefined;
+      if (this.client !== client || this.closed || this.stateValue !== "READY") return;
+      for (const entry of this.joinMessages) {
+        for (const channel of new Set(entry.channels)) {
+          if (channel === "PRIVATE") {
+            for (const user of entry.users ?? []) {
+              this.sendChannel(channel, entry.message, user).catch((error: unknown) => {
+                if (this.client === client && !this.closed) this.emit("error", asError(error));
+              });
+            }
+          } else {
+            this.sendChannel(channel, entry.message).catch((error: unknown) => {
               if (this.client === client && !this.closed) this.emit("error", asError(error));
             });
           }
-        } else {
-          this.sendChannel(channel, entry.message).catch((error: unknown) => {
-            if (this.client === client && !this.closed) this.emit("error", asError(error));
-          });
         }
       }
-    }
+    }, joinMessageDelay);
   }
 
   private sendStatusMessages(

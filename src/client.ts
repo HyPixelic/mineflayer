@@ -218,6 +218,32 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
     let kickReason: string | undefined;
     let joined = false;
     let worldJoined = false;
+    const handleEnd = (reason: string): void => {
+      if (this.client !== client) return;
+      this.client = undefined;
+      this.hypixel.location = undefined;
+      this.hypixel.proxy = {};
+      this.rejectQueue(new HyFlayerError(HyFlayerErrorMessages.DisconnectedBeforeSend));
+      this.clearLocationRequest();
+      this.emit("disconnect", kickReason ?? reason);
+      if (this.closed || kicked || !transient || this.attempts >= this.maxAttempts) {
+        this.setState("closed");
+        if (!this.closed && !kicked && transient && this.attempts >= this.maxAttempts) {
+          this.emit("error", new HyFlayerError(HyFlayerErrorMessages.ReconnectAttemptsExhausted));
+        }
+        return;
+      }
+      this.attempts += 1;
+      const ceiling = Math.min(this.maxDelay, this.initialDelay * 2 ** (this.attempts - 1));
+      const delay = Math.min(this.maxDelay, Math.round(ceiling * (1 + Math.random() * 0.5)));
+      this.setState("reconnecting");
+      if (this.closed || this.client) return;
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = undefined;
+        if (!this.closed && !this.client) this.open();
+      }, delay);
+      this.emit("reconnect", this.attempts, delay);
+    };
     client.on("connect", () => {
       if (this.client !== client || this.closed) {
         client.end("Client closed");
@@ -229,10 +255,8 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
       const code = "code" in error && typeof error.code === "string" ? error.code : "";
       transient = transientCodes.has(code);
       if (!client.socket && this.client === client) {
-        this.client = undefined;
-        this.setState("closed");
-        this.emit("disconnect", "Connection setup failed");
         client.end("Connection setup failed");
+        handleEnd("Connection setup failed");
       }
       this.emit("error", error);
     });
@@ -298,32 +322,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
         else if (packet.plainMessage && this.client === client) this.receive(packet.plainMessage, client);
       },
     );
-    client.on("end", (reason) => {
-      if (this.client !== client) return;
-      this.client = undefined;
-      this.hypixel.location = undefined;
-      this.hypixel.proxy = {};
-      this.rejectQueue(new HyFlayerError(HyFlayerErrorMessages.DisconnectedBeforeSend));
-      this.clearLocationRequest();
-      this.emit("disconnect", kickReason ?? reason);
-      if (this.closed || kicked || !transient || this.attempts >= this.maxAttempts) {
-        this.setState("closed");
-        if (!this.closed && !kicked && transient && this.attempts >= this.maxAttempts) {
-          this.emit("error", new HyFlayerError(HyFlayerErrorMessages.ReconnectAttemptsExhausted));
-        }
-        return;
-      }
-      this.attempts += 1;
-      const ceiling = Math.min(this.maxDelay, this.initialDelay * 2 ** (this.attempts - 1));
-      const delay = Math.min(this.maxDelay, Math.round(ceiling * (1 + Math.random() * 0.5)));
-      this.setState("reconnecting");
-      if (this.closed || this.client) return;
-      this.retryTimer = setTimeout(() => {
-        this.retryTimer = undefined;
-        if (!this.closed && !this.client) this.open();
-      }, delay);
-      this.emit("reconnect", this.attempts, delay);
-    });
+    client.on("end", handleEnd);
   }
 
   private requestLocation(): void {

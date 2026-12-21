@@ -56,6 +56,8 @@ HyFlayer manages the Minecraft protocol connection itself. It is NOT a Mineflaye
 | `commandPrefix`           | Prefix for registered chat commands. Defaults to `"!"`.                                                        |
 | `reconnect`               | Reconnection settings: `initialDelay`, `maxDelay`, and `maxAttempts`. Defaults to `1000`, `60000`, and `10`.   |
 
+The `state` event reports `IDLE`, `CONNECTING`, `READY`, `RECONNECTING`, or `CLOSED`.
+
 ## Commands
 
 All built-in commands are available through `bot.commands`. They return `Promise<void>` and reject if the bot is not ready or the message cannot be queued.

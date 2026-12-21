@@ -1,5 +1,5 @@
 import { HyFlayerError, HyFlayerErrorMessages } from "../errors.js";
-import { validateCommandOptions } from "./schema.js";
+import { validateCommandChannels, validateCommandOptions } from "./schema.js";
 import type {
   HyFlayerCommandArgument,
   HyFlayerCommandDefinition,
@@ -19,6 +19,7 @@ const validateDefinition = <Arguments extends readonly HyFlayerCommandArgument[]
   if (!definition || typeof definition.name !== "string" || !commandName.test(definition.name)) {
     throw new HyFlayerError(HyFlayerErrorMessages.InvalidCommandName);
   }
+  validateCommandChannels(definition.channels);
   if (
     definition.aliases !== undefined &&
     (!Array.isArray(definition.aliases) ||
@@ -110,6 +111,7 @@ export const defineCommand = <const Arguments extends readonly HyFlayerCommandAr
   validateDefinition(definition);
 
   const name = definition.name;
+  const channels = [...definition.channels];
   const aliases = [...(definition.aliases ?? [])];
   const args = definition.args.map((argument) => ({ ...argument }));
   const handler = definition.handler;
@@ -130,6 +132,7 @@ export const defineCommand = <const Arguments extends readonly HyFlayerCommandAr
 
   return {
     name,
+    channels,
     aliases,
     options,
     async execute(context, prefix, beforeHandler) {

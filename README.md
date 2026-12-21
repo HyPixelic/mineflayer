@@ -135,6 +135,7 @@ import { createBot, defineCommand } from "@hypixelic/hyflayer";
 const bot = createBot({ username: "MICROSOFT_ACCOUNT_EMAIL" });
 const greet = defineCommand({
   name: "greet",
+  channels: ["GUILD", "PRIVATE"],
   aliases: ["hello"],
   args: [
     { name: "player", type: "string" },
@@ -146,6 +147,25 @@ const greet = defineCommand({
 });
 
 bot.registerCommand(greet);
+```
+
+You can add permissions, cooldowns, and usage limits with `options`:
+
+```ts
+const guildPing = defineCommand({
+  name: "guildping",
+  channels: ["GUILD"],
+  args: [],
+  options: {
+    cooldown: { duration: 10000, scope: "USER" },
+    usageLimit: { limit: 3, window: 60000, scope: "USER" },
+  },
+  async handler({ reply }) {
+    await reply("Pong!");
+  },
+});
+
+bot.registerCommand(guildPing);
 ```
 
 Use `unregisterCommand(name)` to unregister a command and all its aliases.

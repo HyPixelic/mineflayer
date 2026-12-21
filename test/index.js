@@ -59,17 +59,17 @@ bot.on("location", (location) => {
 bot.registerCommand(
   defineCommand({
     name: "gd",
+    channels: ["GUILD"],
     args: [],
-    options: { permissions: { check: ({ chat }) => chat.channel === "GUILD" } },
     handler: ({ reply }) => reply("Permission demo accepted in guild chat."),
   }),
 );
 bot.registerCommand(
   defineCommand({
     name: "cd",
+    channels: ["GUILD"],
     args: [],
     options: {
-      permissions: { check: ({ chat }) => chat.channel === "GUILD" },
       cooldown: { duration: 10_000, scope: "USER" },
     },
     handler: ({ reply }) => reply("Cooldown demo accepted."),
@@ -78,9 +78,9 @@ bot.registerCommand(
 bot.registerCommand(
   defineCommand({
     name: "ld",
+    channels: ["GUILD"],
     args: [],
     options: {
-      permissions: { check: ({ chat }) => chat.channel === "GUILD" },
       usageLimit: { limit: 3, window: 60_000, scope: "USER" },
     },
     handler: ({ reply }) => reply("Usage-limit demo accepted."),

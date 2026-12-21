@@ -106,6 +106,7 @@ export type HyFlayerParsedArguments<Arguments extends readonly HyFlayerCommandAr
 
 export interface HyFlayerCommandDefinition<Arguments extends readonly HyFlayerCommandArgument[]> {
   name: string;
+  channels: readonly HyFlayerChannel[];
   aliases?: readonly string[];
   args: Arguments;
   usage?: string;
@@ -133,6 +134,7 @@ export interface HyFlayerCommandOptions {
 
 export interface HyFlayerDefinedCommand {
   readonly name: string;
+  readonly channels: readonly HyFlayerChannel[];
   readonly aliases: readonly string[];
   readonly options?: HyFlayerCommandOptions;
   execute(

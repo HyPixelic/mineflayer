@@ -24,6 +24,7 @@ export const HyFlayerErrorMessages = {
   PrivateRecipientRequired: "A recipient is required for private messages",
   UnknownChatChannel: "Unknown chat channel",
   InvalidCommandDefinition: "Invalid Bot command definition",
+  InvalidCommandChannels: "Bot command channels must be a non-empty array of supported chat channels",
   InvalidCommandName: "Invalid Bot command name",
   CommandAlreadyRegistered: (name: string) => `Bot command already registered: ${name}`,
   InvalidCommandHandler: "Bot command handler must be a function",

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { HyFlayerError, HyFlayerErrorMessages } from "../errors.js";
-import type { HyFlayerCommandOptions } from "../types.js";
+import type { HyFlayerChannel, HyFlayerCommandOptions } from "../types.js";
 
 const isPlainObject = (value: unknown): value is Record<PropertyKey, unknown> =>
   value !== null &&
@@ -12,6 +12,7 @@ const hasOnlyKeys = (value: object, allowed: readonly string[]): boolean =>
 
 const safePositiveInteger = z.number().int().min(1).refine(Number.isSafeInteger);
 const durationSchema = safePositiveInteger.max(2147483647);
+const commandChannelsSchema = z.array(z.enum(["GUILD", "OFFICER", "PRIVATE", "COOP", "LOBBY"])).min(1);
 const permissionsSchema = z
   .object({
     users: z
@@ -62,5 +63,11 @@ export const validateCommandOptions = (options: HyFlayerCommandOptions | undefin
     !commandOptionsSchema.safeParse(options).success
   ) {
     throw new HyFlayerError(HyFlayerErrorMessages.InvalidCommandOptions);
+  }
+};
+
+export const validateCommandChannels = (channels: readonly HyFlayerChannel[] | undefined): void => {
+  if (!Array.isArray(channels) || !commandChannelsSchema.safeParse(channels).success) {
+    throw new HyFlayerError(HyFlayerErrorMessages.InvalidCommandChannels);
   }
 };

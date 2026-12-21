@@ -164,7 +164,14 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
   registerCommand(command: HyFlayerDefinedCommand): void;
   registerCommand(nameOrCommand: string | HyFlayerDefinedCommand, handler?: HyFlayerCommandHandler): void {
     const defined = typeof nameOrCommand === "string" ? undefined : nameOrCommand;
-    if (defined && (!Array.isArray(defined.aliases) || typeof defined.execute !== "function")) {
+    if (
+      defined &&
+      (!Array.isArray(defined.aliases) ||
+        !Array.isArray(defined.channels) ||
+        !defined.channels.length ||
+        defined.channels.some((channel) => !chatChannels.has(channel)) ||
+        typeof defined.execute !== "function")
+    ) {
       throw new HyFlayerError(HyFlayerErrorMessages.InvalidCommandDefinition);
     }
     const names = defined ? [defined.name, ...defined.aliases] : [nameOrCommand];
@@ -182,7 +189,10 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
           defined.execute(
             context,
             this.prefix,
-            defined.options?.permissions || defined.options?.cooldown || defined.options?.usageLimit
+            defined.options?.permissions ||
+              defined.options?.cooldown ||
+              defined.options?.usageLimit ||
+              [...chatChannels].some((channel) => !defined.channels.includes(channel))
               ? () => this.checkCommandGuards(defined, context)
               : undefined,
           )
@@ -457,6 +467,11 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
   }
 
   private async checkCommandGuards(command: HyFlayerDefinedCommand, context: HyFlayerCommandContext): Promise<boolean> {
+    if (!command.channels.includes(context.chat.channel)) {
+      await context.reply(commandGuardMessages.permissionDenied);
+      return false;
+    }
+
     const options = command.options;
     if (!options) return true;
 
@@ -468,7 +483,9 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
           user.toLowerCase() === context.chat.UUID.toLowerCase(),
       );
       const callbackAllowed = !usernameAllowed && permissions.check ? await permissions.check(context) : false;
-      if (!usernameAllowed && !callbackAllowed) {
+      const identityAllowed =
+        permissions.users === undefined && permissions.check === undefined ? true : usernameAllowed || callbackAllowed;
+      if (!identityAllowed) {
         await context.reply(commandGuardMessages.permissionDenied);
         return false;
       }

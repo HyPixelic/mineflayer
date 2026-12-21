@@ -1,8 +1,8 @@
 import type { Client, ClientOptions } from "minecraft-protocol";
 import type { Client as MowojangClient, Player } from "mowojang";
 
-export type HyFlayerChannel = "guild" | "officer" | "private" | "coop" | "lobby";
-export type HyFlayerConnectionState = "idle" | "connecting" | "ready" | "reconnecting" | "closed";
+export type HyFlayerChannel = "GUILD" | "OFFICER" | "PRIVATE" | "COOP" | "LOBBY";
+export type HyFlayerConnectionState = "IDLE" | "CONNECTING" | "READY" | "RECONNECTING" | "CLOSED";
 export type HyFlayerGuildMuteDurations = string;
 export type HyFlayerLobbyName = string;
 export type HyFlayerPendingMessage = {

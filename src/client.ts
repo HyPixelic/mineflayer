@@ -21,7 +21,7 @@ import { parseChat, parseGuildMembership, parseLobbyJoin, parseLocation } from "
 import { createCommands } from "./modules/commands.js";
 
 const transientCodes = new Set(["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH", "EPIPE"]);
-const chatChannels = new Set<HyFlayerChannel>(["guild", "officer", "private", "coop", "lobby"]);
+const chatChannels = new Set<HyFlayerChannel>(["GUILD", "OFFICER", "PRIVATE", "COOP", "LOBBY"]);
 const maxTimerDelay = 2147483647;
 const loadChat = prismarineChat as unknown as typeof import("prismarine-chat").default;
 
@@ -44,7 +44,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
   private readonly handlers = new Map<string, { handler: HyFlayerCommandHandler; names: readonly string[] }>();
   private readonly queue: HyFlayerPendingMessage[] = [];
   private client?: Client;
-  private stateValue: HyFlayerConnectionState = "idle";
+  private stateValue: HyFlayerConnectionState = "IDLE";
   private retryTimer?: NodeJS.Timeout;
   private sendTimer?: NodeJS.Timeout;
   private locationTimer?: NodeJS.Timeout;
@@ -97,7 +97,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
   }
 
   connect(): void {
-    if (this.stateValue !== "idle" && this.stateValue !== "closed")
+    if (this.stateValue !== "IDLE" && this.stateValue !== "CLOSED")
       throw new HyFlayerError(HyFlayerErrorMessages.AlreadyConnecting);
     this.closed = false;
     this.attempts = 0;
@@ -114,7 +114,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
     this.client = undefined;
     this.hypixel.location = undefined;
     this.hypixel.proxy = {};
-    this.setState("closed");
+    this.setState("CLOSED");
     client?.end("Client closed");
   }
 
@@ -127,7 +127,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
     ) {
       return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.InvalidMessage));
     }
-    if (this.stateValue !== "ready" || !this.client)
+    if (this.stateValue !== "READY" || !this.client)
       return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.BotNotReady));
     if (this.queue.length >= this.queueLimit) return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.QueueFull));
     return new Promise<void>((resolve, reject) => {
@@ -138,16 +138,16 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
 
   sendChannel(channel: HyFlayerChannel, message: string, recipient?: Player): Promise<void> {
     switch (channel) {
-      case "lobby":
+      case "LOBBY":
         if (!message.trim()) return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.EmptyChatMessage));
         return this.commands.sendHypixelCommand("ac", [message]);
-      case "guild":
+      case "GUILD":
         return this.commands.sendGuildMessage(message);
-      case "officer":
+      case "OFFICER":
         return this.commands.sendGuildOfficerMessage(message);
-      case "coop":
+      case "COOP":
         return this.commands.sendSkyblockCoopMessage(message);
-      case "private":
+      case "PRIVATE":
         if (!recipient) return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.PrivateRecipientRequired));
         return this.commands.sendPrivateMessage(recipient, message);
       default:
@@ -194,7 +194,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
   }
 
   private open(): void {
-    this.setState("connecting");
+    this.setState("CONNECTING");
     const options: ClientOptions = {
       host: this.options.host ?? "mc.hypixel.net",
       port: this.options.port,
@@ -208,7 +208,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
     try {
       client = (this.options.createProtocolClient ?? minecraftProtocol.createClient)(options);
     } catch (error) {
-      this.setState("closed");
+      this.setState("CLOSED");
       this.emit("error", asError(error));
       return;
     }
@@ -227,7 +227,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
       this.clearLocationRequest();
       this.emit("disconnect", kickReason ?? reason);
       if (this.closed || kicked || !transient || this.attempts >= this.maxAttempts) {
-        this.setState("closed");
+        this.setState("CLOSED");
         if (!this.closed && !kicked && transient && this.attempts >= this.maxAttempts) {
           this.emit("error", new HyFlayerError(HyFlayerErrorMessages.ReconnectAttemptsExhausted));
         }
@@ -236,7 +236,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
       this.attempts += 1;
       const ceiling = Math.min(this.maxDelay, this.initialDelay * 2 ** (this.attempts - 1));
       const delay = Math.min(this.maxDelay, Math.round(ceiling * (1 + Math.random() * 0.5)));
-      this.setState("reconnecting");
+      this.setState("RECONNECTING");
       if (this.closed || this.client) return;
       this.retryTimer = setTimeout(() => {
         this.retryTimer = undefined;
@@ -276,17 +276,17 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
       if (!joined || this.client !== client || this.closed) return;
       worldJoined = true;
       this.attempts = 0;
-      this.setState("ready");
+      this.setState("READY");
       this.emit("ready");
-      if (this.client === client && this.stateValue === "ready") this.requestLocation();
+      if (this.client === client && this.stateValue === "READY") this.requestLocation();
     });
     client.on("state", (state, previous) => {
       if (!worldJoined || this.client !== client || this.closed) return;
-      if (state === "configuration") this.setState("connecting");
+      if (state === "configuration") this.setState("CONNECTING");
       if (state === "play" && previous === "configuration") {
-        this.setState("ready");
+        this.setState("READY");
         this.emit("ready");
-        if (this.client === client && this.stateValue === "ready") {
+        if (this.client === client && this.stateValue === "READY") {
           this.flushQueue();
           this.requestLocation();
         }
@@ -301,7 +301,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
       }
     });
     client.on("respawn", () => {
-      if (this.client === client && this.stateValue === "ready") this.requestLocation();
+      if (this.client === client && this.stateValue === "READY") this.requestLocation();
     });
     const render = (message: string): void => {
       if (this.client !== client) return;
@@ -350,7 +350,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
   }
 
   private flushQueue(): void {
-    if (this.sendTimer || !this.queue.length || !this.client || this.stateValue !== "ready") return;
+    if (this.sendTimer || !this.queue.length || !this.client || this.stateValue !== "READY") return;
     const delay = Math.max(0, this.lastSentAt + this.sendInterval - Date.now());
     if (delay > 0) {
       this.sendTimer = setTimeout(() => {
@@ -400,12 +400,12 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
           this.dispatchCommand(event);
         });
       } else if (membership) {
-        if (!this.subscribedChannels.has("guild")) return;
+        if (!this.subscribedChannels.has("GUILD")) return;
         this.lookup(membership.username).then((profile) => {
           if (profile && this.client === source) this.emit(membership.joined ? "guildJoin" : "guildLeave", profile);
         });
       } else if (lobbyJoin) {
-        if (!this.subscribedChannels.has("lobby")) return;
+        if (!this.subscribedChannels.has("LOBBY")) return;
         this.lookup(lobbyJoin).then((profile) => {
           if (profile && this.client === source) this.emit("lobbyJoin", profile);
         });

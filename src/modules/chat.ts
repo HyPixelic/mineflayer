@@ -6,13 +6,13 @@ export type { ParsedChat } from "../types.js";
 export const parseChat = (text: string): ParsedChat | undefined => {
   const match = /^(Guild|Officer|Co-op) > (?:\[[^\]]+\] )?([A-Za-z0-9_]{1,16})(?: \[[^\]]+\])?: (.*)$/.exec(text);
   if (match) {
-    const channel = match[1] === "Guild" ? "guild" : match[1] === "Officer" ? "officer" : "coop";
+    const channel = match[1] === "Guild" ? "GUILD" : match[1] === "Officer" ? "OFFICER" : "COOP";
     return { channel, username: match[2], message: match[3] };
   }
   const privateMessage = /^From (?:\[[^\]]+\] )?([A-Za-z0-9_]{1,16}): (.*)$/.exec(text);
-  if (privateMessage) return { channel: "private", username: privateMessage[1], message: privateMessage[2] };
+  if (privateMessage) return { channel: "PRIVATE", username: privateMessage[1], message: privateMessage[2] };
   const lobbyMessage = /^(?:\[[^\]\r\n]+\] )*([A-Za-z0-9_]{1,16}): (.*)$/.exec(text);
-  if (lobbyMessage) return { channel: "lobby", username: lobbyMessage[1], message: lobbyMessage[2] };
+  if (lobbyMessage) return { channel: "LOBBY", username: lobbyMessage[1], message: lobbyMessage[2] };
 };
 
 export const parseGuildMembership = (text: string): { username: string; joined: boolean } | undefined => {

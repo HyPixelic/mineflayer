@@ -50,7 +50,7 @@ HyFlayer manages the Minecraft protocol connection itself. It is NOT a Mineflaye
 | `auth`                    | `"microsoft"` (default) or `"offline"`.                                                                        |
 | `host`, `port`, `version` | Protocol connection settings. The default host is `mc.hypixel.net`.                                            |
 | `onMsaCode`               | Optional callback for Microsoft device-code sign-in.                                                           |
-| `chatChannels`            | Channels to listen to: `"guild"`, `"officer"`, `"private"`, `"coop"`, and `"lobby"`. Defaults to all channels. |
+| `chatChannels`            | Channels to listen to: `"GUILD"`, `"OFFICER"`, `"PRIVATE"`, `"COOP"`, and `"LOBBY"`. Defaults to all channels. |
 | `sendInterval`            | Minimum delay in milliseconds between sent messages. Defaults to `1000`.                                       |
 | `queueLimit`              | Maximum number of messages waiting to send. Defaults to `100`.                                                 |
 | `commandPrefix`           | Prefix for registered chat commands. Defaults to `"!"`.                                                        |

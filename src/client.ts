@@ -18,7 +18,15 @@ import type {
   HyFlayerPendingMessage,
   HyFlayerStatusMessage,
 } from "./types.js";
-import { parseChat, parseGuildMembership, parseLobbyJoin, parseLobbyPlayers, parseLocation } from "./modules/chat.js";
+import {
+  parseChat,
+  parseFriendMembership,
+  parseGuildMembership,
+  parseLobbyJoin,
+  parseLobbyPlayers,
+  parseLocation,
+  parsePartyMembership,
+} from "./modules/chat.js";
 import { createCommands } from "./modules/commands.js";
 import { commandGuardMessages } from "./modules/messages.js";
 import { parseStatusMessages } from "./modules/schema.js";
@@ -546,6 +554,8 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
       }
       const chat = parseChat(text);
       const membership = parseGuildMembership(text);
+      const party = parsePartyMembership(text);
+      const friend = parseFriendMembership(text);
       const lobbyJoin = parseLobbyJoin(text);
       const lobbyPlayers = parseLobbyPlayers(text);
       if (chat) {
@@ -560,6 +570,14 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
         if (!this.subscribedChannels.has("GUILD")) return;
         this.lookup(membership.username).then((profile) => {
           if (profile && this.client === source) this.emit(membership.joined ? "guildJoin" : "guildLeave", profile);
+        });
+      } else if (party) {
+        this.lookup(party.username).then((profile) => {
+          if (profile && this.client === source) this.emit(party.joined ? "partyJoin" : "partyLeave", profile);
+        });
+      } else if (friend) {
+        this.lookup(friend.username).then((profile) => {
+          if (profile && this.client === source) this.emit(friend.added ? "friendAdd" : "friendRemove", profile);
         });
       } else if (lobbyJoin) {
         if (!this.subscribedChannels.has("LOBBY")) return;

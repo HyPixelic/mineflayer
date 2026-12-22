@@ -187,6 +187,10 @@ export interface HyFlayerBotEvents {
   chat: [event: HyFlayerChatEvent];
   guildJoin: [event: HyFlayerPlayerEvent];
   guildLeave: [event: HyFlayerPlayerEvent];
+  partyJoin: [event: HyFlayerPlayerEvent];
+  partyLeave: [event: HyFlayerPlayerEvent];
+  friendAdd: [event: HyFlayerPlayerEvent];
+  friendRemove: [event: HyFlayerPlayerEvent];
   lobbyJoin: [event: HyFlayerPlayerEvent];
   lobbyPlayers: [players: HyFlayerPlayerEvent[]];
   location: [event: HyFlayerLocation];

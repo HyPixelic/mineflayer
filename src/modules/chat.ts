@@ -1,12 +1,15 @@
 import type { HyFlayerLocation, ParsedChat } from "../types.js";
 import { HyFlayerError, HyFlayerErrorMessages } from "../errors.js";
 import {
+  FRIEND_ADDED_REGEX,
+  FRIEND_REMOVED_REGEX,
   GUILD_CHAT_REGEX,
   GUILD_MEMBERSHIP_REGEX,
   LOBBY_CHAT_REGEX,
   LOBBY_JOIN_REGEX,
   LOBBY_PLAYER_ENTRY_REGEX,
   LOBBY_PLAYERS_REGEX,
+  PARTY_MEMBERSHIP_REGEX,
   PRIVATE_MESSAGE_REGEX,
 } from "../regex.js";
 
@@ -27,6 +30,18 @@ export const parseChat = (text: string): ParsedChat | undefined => {
 export const parseGuildMembership = (text: string): { username: string; joined: boolean } | undefined => {
   const match = GUILD_MEMBERSHIP_REGEX.exec(text);
   if (match) return { username: match[1], joined: match[2] === "joined" };
+};
+
+export const parsePartyMembership = (text: string): { username: string; joined: boolean } | undefined => {
+  const match = PARTY_MEMBERSHIP_REGEX.exec(text);
+  if (match) return { username: match[1], joined: match[2] === "joined" };
+};
+
+export const parseFriendMembership = (text: string): { username: string; added: boolean } | undefined => {
+  const added = FRIEND_ADDED_REGEX.exec(text);
+  if (added) return { username: added[1], added: true };
+  const removed = FRIEND_REMOVED_REGEX.exec(text);
+  if (removed) return { username: removed[1] ?? removed[2], added: false };
 };
 
 export const parseLobbyJoin = (text: string): string | undefined => {

@@ -23,9 +23,7 @@ const bot = createBot({
         const ChatMessage = prismarineChat(client.version);
         const chat = formatted ? ChatMessage.fromNotch(message) : new ChatMessage(message);
         console.log(chat.toAnsi());
-      } catch (error) {
-        console.error("Chat render failed:", error);
-      }
+      } catch {}
     };
     client.on("systemChat", (packet) => {
       if (packet.positionId !== 2) render(packet.formattedMessage, true);

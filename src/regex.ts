@@ -7,8 +7,7 @@ export const PARTY_MEMBERSHIP_REGEX =
 export const FRIEND_ADDED_REGEX = /^You are now friends with (?:\[[^\]\r\n]+\] )?([A-Za-z0-9_]{1,16})[.!]?$/;
 export const FRIEND_REMOVED_REGEX =
   /^(?:You removed (?:\[[^\]\r\n]+\] )?([A-Za-z0-9_]{1,16}) from your friends list|(?:\[[^\]\r\n]+\] )?([A-Za-z0-9_]{1,16}) (?:was removed from your friends list|(?:has )?removed you from their friends list))[.!]$/;
-export const FRIEND_CONNECTION_REGEX =
-  /^Friend > (?:\[[^\]\r\n]+\] )?([A-Za-z0-9_]{1,16}) (joined|left)\.$/;
+export const FRIEND_CONNECTION_REGEX = /^Friend > (?:\[[^\]\r\n]+\] )?([A-Za-z0-9_]{1,16}) (joined|left)\.$/;
 export const LOBBY_JOIN_REGEX =
   /^[ \t]*(>>>[ \t]+)?(?:\[[^\]\r\n]+\] )?([A-Za-z0-9_]{1,16}) slid into the lobby!([ \t]+<<<)?[ \t]*$/;
 export const LOBBY_PLAYERS_REGEX = /^Online Players \(\d+\): (.*)$/;

@@ -167,9 +167,21 @@ const parseGuildTimestamp = (value = ""): number | undefined => {
   const numeric = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}) GMT$/.exec(value);
   const named = /^([A-Za-z]{3}) (\d{1,2}) (\d{4}) (\d{2}):(\d{2}) GMT$/.exec(value);
   const date = numeric
-    ? guildUTCDate(Number(numeric[1]), Number(numeric[2]) - 1, Number(numeric[3]), Number(numeric[4]), Number(numeric[5]))
+    ? guildUTCDate(
+        Number(numeric[1]),
+        Number(numeric[2]) - 1,
+        Number(numeric[3]),
+        Number(numeric[4]),
+        Number(numeric[5]),
+      )
     : named
-      ? guildUTCDate(Number(named[3]), guildMonths.indexOf(named[1]), Number(named[2]), Number(named[4]), Number(named[5]))
+      ? guildUTCDate(
+          Number(named[3]),
+          guildMonths.indexOf(named[1]),
+          Number(named[2]),
+          Number(named[4]),
+          Number(named[5]),
+        )
       : undefined;
   if (date) return date.getTime() / 1000;
 };
@@ -327,10 +339,7 @@ const parseGuildMembers = (block: string[]): HyFlayerGuildMembers | undefined =>
   return { guildName, ranks, totalMembers, onlineMembers };
 };
 
-const parseGuildMember = (
-  block: string[],
-  username: string,
-): ParsedGuildMember | undefined => {
+const parseGuildMember = (block: string[], username: string): ParsedGuildMember | undefined => {
   const rank = guildField(block, "Rank");
   const joined = parseGuildTimestamp(guildField(block, "Joined"));
   const dailyEXP = guildDailyExperience(block);
@@ -569,8 +578,9 @@ export const createCommands = (
           (username) => ["add", username],
           (message, username) => {
             if (classifyAddFriendFailure(message, username)) throw new HyFlayerError(message);
-            const match =
-              /^You sent a friend request to ([A-Za-z0-9_]{1,16})! They have 5 minutes to accept it!$/.exec(message);
+            const match = /^You sent a friend request to ([A-Za-z0-9_]{1,16})! They have 5 minutes to accept it!$/.exec(
+              message,
+            );
             if (match && match[1].toLowerCase() === username.toLowerCase()) return message;
           },
         ),
@@ -763,8 +773,7 @@ export const createCommands = (
         ),
         "MUTED",
       ),
-    unmuteGuildChat: () =>
-      actionResult(guildAction(["unmute", "everyone"], "has unmuted the guild chat!"), "UNMUTED"),
+    unmuteGuildChat: () => actionResult(guildAction(["unmute", "everyone"], "has unmuted the guild chat!"), "UNMUTED"),
     unmuteGuildMember: (member: Player) =>
       actionResult(
         requestPlayer(

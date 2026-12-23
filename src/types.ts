@@ -6,27 +6,16 @@ export type HyFlayerConnectionState = "IDLE" | "CONNECTING" | "READY" | "RECONNE
 export type HyFlayerGuildMuteDurations = string;
 export type HyFlayerLobbyName = string;
 export type HyFlayerCommandResult<Result extends string = string> =
-  | { success: true; result: Result; raw: string }
-  | { success: false; result: Result | "UNKNOWN"; raw: string };
+  { success: true; result: Result; raw: string } | { success: false; result: Result | "UNKNOWN"; raw: string };
 export type HyFlayerAddFriendResult =
-  | "SENT"
-  | "NOT_FOUND"
-  | "REQUEST_DISABLED"
-  | "ALREADY_REQUESTED"
-  | "ALREADY_FRIENDS";
+  "SENT" | "NOT_FOUND" | "REQUEST_DISABLED" | "ALREADY_REQUESTED" | "ALREADY_FRIENDS";
 export type HyFlayerDenyFriendResult = "DENIED";
 export type HyFlayerRemoveFriendResult = "REMOVED";
 export type HyFlayerPartyActionResult = "INVITED" | "REMOVED" | "LEFT" | "DISBANDED" | "MESSAGE_SENT";
 export type HyFlayerBlockActionResult = "ADDED";
 export type HyFlayerBoopResult = "BOOPED";
 export type HyFlayerGuildActionResult =
-  | "INVITED"
-  | "KICKED"
-  | "PROMOTED"
-  | "DEMOTED"
-  | "MUTED"
-  | "UNMUTED"
-  | "MESSAGE_SENT";
+  "INVITED" | "KICKED" | "PROMOTED" | "DEMOTED" | "MUTED" | "UNMUTED" | "MESSAGE_SENT";
 export type HyFlayerPrivateMessageResult = "SENT";
 export type HyFlayerPendingMessage = {
   message: string;
@@ -69,7 +58,10 @@ export interface HyFlayerCommands {
   sendGuildOfficerMessage(message: string): Promise<HyFlayerCommandResult<HyFlayerGuildActionResult>>;
   toggleGuildSlowChat(): Promise<boolean>;
   muteGuildChat(duration: HyFlayerGuildMuteDurations): Promise<HyFlayerCommandResult<HyFlayerGuildActionResult>>;
-  muteGuildMember(member: Player, duration: HyFlayerGuildMuteDurations): Promise<HyFlayerCommandResult<HyFlayerGuildActionResult>>;
+  muteGuildMember(
+    member: Player,
+    duration: HyFlayerGuildMuteDurations,
+  ): Promise<HyFlayerCommandResult<HyFlayerGuildActionResult>>;
   unmuteGuildChat(): Promise<HyFlayerCommandResult<HyFlayerGuildActionResult>>;
   unmuteGuildMember(member: Player): Promise<HyFlayerCommandResult<HyFlayerGuildActionResult>>;
   getGuildInfo(): Promise<HyFlayerGuildInfo>;

@@ -2,6 +2,7 @@ import type { HyFlayerLocation, ParsedChat } from "../types.js";
 import { HyFlayerError, HyFlayerErrorMessages } from "../errors.js";
 import {
   FRIEND_ADDED_REGEX,
+  FRIEND_CONNECTION_REGEX,
   FRIEND_REMOVED_REGEX,
   GUILD_CHAT_REGEX,
   GUILD_MEMBERSHIP_REGEX,
@@ -42,6 +43,11 @@ export const parseFriendMembership = (text: string): { username: string; added: 
   if (added) return { username: added[1], added: true };
   const removed = FRIEND_REMOVED_REGEX.exec(text);
   if (removed) return { username: removed[1] ?? removed[2], added: false };
+};
+
+export const parseFriendConnection = (text: string): { username: string; joined: boolean } | undefined => {
+  const match = FRIEND_CONNECTION_REGEX.exec(text);
+  if (match) return { username: match[1], joined: match[2] === "joined" };
 };
 
 export const parseLobbyJoin = (text: string): string | undefined => {

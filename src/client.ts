@@ -21,13 +21,14 @@ import type {
 import {
   parseChat,
   parseFriendMembership,
+  parseFriendConnection,
   parseGuildMembership,
   parseLobbyJoin,
   parseLobbyPlayers,
   parseLocation,
   parsePartyMembership,
 } from "./modules/chat.js";
-import { createCommands } from "./modules/commands.js";
+import { createCommands, sendPrivateMessage } from "./modules/commands.js";
 import { commandGuardMessages } from "./modules/messages.js";
 import { parseStatusMessages } from "./modules/schema.js";
 
@@ -37,13 +38,23 @@ const maxTimerDelay = 2147483647;
 const joinMessageDelay = 3000;
 const closeMessageDelay = 500;
 const repeatWindow = 10;
-const chatCommandPattern = /^\/(ac|gc|oc|coop|pc|msg|w|r)\s/i;
+const commandResponseTimeout = 10000;
+const chatCommandPattern = /^\/(?:ac|gc|oc|coop|pc|msg|w|r|guild\s+(?:chat|officerchat)|party\s+chat)\s/i;
 const loadChat = prismarineChat as unknown as typeof import("prismarine-chat").default;
 
 export class Bot extends EventEmitter<HyFlayerBotEvents> {
   public readonly commands: HyFlayerCommands = createCommands(
-    (message) => this.send(message),
+    (message, beforeSend) => this.enqueueMessage(message, beforeSend),
     (uuid) => this.mowojang.getUsername(uuid),
+    (sendCommand, match) => this.waitForCommandResponse(sendCommand, match),
+    () => this.currentUsername,
+    async (username) => {
+      const result = await this.mowojang.getProfile(username);
+      if (result.error || !result.data) {
+        throw new HyFlayerError(HyFlayerErrorMessages.ProfileLookupFailed(username, result.error));
+      }
+      return result.data;
+    },
   );
   public readonly mowojang: NonNullable<HyFlayerBotOptions["mowojang"]>;
   public readonly hypixel: {
@@ -76,6 +87,8 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
     { cooldowns: Map<string, number>; globalUses: number[]; userUses: Map<string, number[]> }
   >();
   private readonly queue: HyFlayerPendingMessage[] = [];
+  private commandResponseQueue: Promise<void> = Promise.resolve();
+  private readonly uncertainResponseClients = new WeakSet<Client>();
   private client?: Client;
   private stateValue: HyFlayerConnectionState = "IDLE";
   private retryTimer?: NodeJS.Timeout;
@@ -169,6 +182,10 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
   }
 
   send(message: string): Promise<void> {
+    return this.enqueueMessage(message);
+  }
+
+  private enqueueMessage(message: string, beforeSend?: (message: string) => void): Promise<void> {
     if (
       typeof message !== "string" ||
       !message.trim() ||
@@ -181,9 +198,87 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
       return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.BotNotReady));
     if (this.queue.length >= this.queueLimit) return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.QueueFull));
     return new Promise<void>((resolve, reject) => {
-      this.queue.push({ message, resolve, reject });
+      this.queue.push({ message, beforeSend, resolve, reject });
       this.flushQueue();
     });
+  }
+
+  private waitForCommandResponse<T>(
+    sendCommand: (beforeSend: (message: string) => void) => Promise<void>,
+    match: (message: string, outgoing: string) => T | undefined,
+  ): Promise<T> {
+    const source = this.client;
+    if (!source || this.stateValue !== "READY")
+      return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.BotNotReady));
+    const operation = this.commandResponseQueue.then(() => {
+      if (source !== this.client) throw new HyFlayerError(HyFlayerErrorMessages.CommandResponseDisconnected);
+      if (this.uncertainResponseClients.has(source)) {
+        throw new HyFlayerError(HyFlayerErrorMessages.CommandResponseUncertain);
+      }
+      return new Promise<T>((resolve, reject) => {
+        let outgoing: string | undefined;
+        let result: T | undefined;
+        let sent = false;
+        let settled = false;
+        let timer: NodeJS.Timeout | undefined;
+        const cleanup = (): void => {
+          if (timer) clearTimeout(timer);
+          this.off("rawMessage", onMessage);
+          this.off("disconnect", onDisconnect);
+          this.off("state", onState);
+        };
+        const fail = (error: unknown): void => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(asError(error));
+        };
+        const complete = (): void => {
+          if (settled || !sent || result === undefined) return;
+          settled = true;
+          cleanup();
+          resolve(result);
+        };
+        const onMessage = (message: string): void => {
+          if (outgoing === undefined || result !== undefined) return;
+          try {
+            for (const line of message.split(/\r?\n/)) {
+              result = match(line, outgoing);
+              if (result !== undefined) break;
+            }
+            complete();
+          } catch (error) {
+            fail(error);
+          }
+        };
+        const onDisconnect = (): void => fail(new HyFlayerError(HyFlayerErrorMessages.CommandResponseDisconnected));
+        const onState = (state: HyFlayerConnectionState): void => {
+          if (state === "CLOSED") onDisconnect();
+        };
+        this.on("rawMessage", onMessage);
+        this.on("disconnect", onDisconnect);
+        this.on("state", onState);
+        sendCommand((message) => {
+          if (settled || source !== this.client) {
+            throw new HyFlayerError(HyFlayerErrorMessages.CommandResponseDisconnected);
+          }
+          outgoing = message;
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(() => {
+            this.uncertainResponseClients.add(source);
+            fail(new HyFlayerError(HyFlayerErrorMessages.CommandResponseTimeout));
+          }, commandResponseTimeout);
+        }).then(() => {
+          sent = true;
+          complete();
+        }, fail);
+      });
+    });
+    this.commandResponseQueue = operation.then(
+      () => undefined,
+      () => undefined,
+    );
+    return operation;
   }
 
   sendChannel(channel: HyFlayerChannel, message: string, recipient?: Player): Promise<void> {
@@ -192,14 +287,21 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
         if (!message.trim()) return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.EmptyChatMessage));
         return this.commands.sendHypixelCommand("ac", [message]);
       case "GUILD":
-        return this.commands.sendGuildMessage(message);
+        if (!message.trim()) return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.EmptyChatMessage));
+        return this.commands.sendHypixelCommand("guild", ["chat", message]);
       case "OFFICER":
-        return this.commands.sendGuildOfficerMessage(message);
+        if (!message.trim()) return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.EmptyChatMessage));
+        return this.commands.sendHypixelCommand("guild", ["officerchat", message]);
       case "COOP":
         return this.commands.sendSkyblockCoopMessage(message);
       case "PRIVATE":
         if (!recipient) return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.PrivateRecipientRequired));
-        return this.commands.sendPrivateMessage(recipient, message);
+        return sendPrivateMessage(
+          recipient,
+          message,
+          (uuid) => this.mowojang.getUsername(uuid),
+          (username, text) => this.commands.sendHypixelCommand("msg", [username, text]),
+        );
       default:
         return Promise.reject(new HyFlayerError(HyFlayerErrorMessages.UnknownChatChannel));
     }
@@ -462,9 +564,9 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
             channel === "LOBBY"
               ? `/ac ${entry.message}`
               : channel === "GUILD"
-                ? `/gc ${entry.message}`
+                ? `/guild chat ${entry.message}`
                 : channel === "OFFICER"
-                  ? `/oc ${entry.message}`
+                  ? `/guild officerchat ${entry.message}`
                   : channel === "COOP"
                     ? `/coop ${entry.message}`
                     : `/msg ${recipient} ${entry.message}`;
@@ -522,6 +624,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
     }
     try {
       if (outgoing.length > 256) throw new HyFlayerError(HyFlayerErrorMessages.InvalidMessage);
+      item.beforeSend?.(outgoing);
       this.client.chat(outgoing);
       if (isChat) {
         this.recentChat.push({ original: item.message, outgoing });
@@ -556,6 +659,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
       const membership = parseGuildMembership(text);
       const party = parsePartyMembership(text);
       const friend = parseFriendMembership(text);
+      const friendConnection = parseFriendConnection(text);
       const lobbyJoin = parseLobbyJoin(text);
       const lobbyPlayers = parseLobbyPlayers(text);
       if (chat) {
@@ -578,6 +682,12 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
       } else if (friend) {
         this.lookup(friend.username).then((profile) => {
           if (profile && this.client === source) this.emit(friend.added ? "friendAdd" : "friendRemove", profile);
+        });
+      } else if (friendConnection) {
+        this.lookup(friendConnection.username).then((profile) => {
+          if (profile && this.client === source) {
+            this.emit(friendConnection.joined ? "friendJoin" : "friendLeave", profile);
+          }
         });
       } else if (lobbyJoin) {
         if (!this.subscribedChannels.has("LOBBY")) return;

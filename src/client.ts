@@ -386,6 +386,7 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
     let kicked = false;
     let kickReason: string | undefined;
     let joined = false;
+    let loginReceived = false;
     let worldJoined = false;
     const handleEnd = (reason: string): void => {
       if (this.client !== client) return;
@@ -438,36 +439,39 @@ export class Bot extends EventEmitter<HyFlayerBotEvents> {
       if (typeof packet.reason === "string") kickReason = packet.reason;
       else if (packet.reason !== undefined) kickReason = JSON.stringify(packet.reason);
     };
+    const announceReady = (): void => {
+      this.setState("READY");
+      this.emit("ready");
+      if (this.client === client && this.stateValue === "READY") {
+        this.sendJoinMessages(client);
+        this.flushQueue();
+        this.requestLocation();
+      }
+    };
+    const markReady = (): void => {
+      if (worldJoined || this.client !== client || this.closed) return;
+      worldJoined = true;
+      this.attempts = 0;
+      announceReady();
+    };
     client.on("disconnect", handleKick);
     client.on("kick_disconnect", handleKick);
     client.on("playerJoin", () => {
       if (this.client !== client || this.closed) return;
       joined = true;
       this.currentUsername = client.username;
+      if (loginReceived) markReady();
     });
     client.on("login", () => {
-      if (!joined || this.client !== client || this.closed) return;
-      worldJoined = true;
-      this.attempts = 0;
-      this.setState("READY");
-      this.emit("ready");
-      if (this.client === client && this.stateValue === "READY") {
-        this.sendJoinMessages(client);
-        this.requestLocation();
-      }
+      if (this.client !== client || this.closed) return;
+      loginReceived = true;
+      if (!joined) return;
+      markReady();
     });
     client.on("state", (state, previous) => {
       if (!worldJoined || this.client !== client || this.closed) return;
       if (state === "configuration") this.setState("CONNECTING");
-      if (state === "play" && previous === "configuration") {
-        this.setState("READY");
-        this.emit("ready");
-        if (this.client === client && this.stateValue === "READY") {
-          this.sendJoinMessages(client);
-          this.flushQueue();
-          this.requestLocation();
-        }
-      }
+      if (state === "play" && previous === "configuration") announceReady();
     });
     client.on("keep_alive", () => {
       this.hypixel.proxy.latency = client.latency;

@@ -60,21 +60,19 @@ The `state` event reports `IDLE`, `CONNECTING`, `READY`, `RECONNECTING`, or `CLO
 
 ## Commands
 
-All built-in commands are available through `bot.commands`. They return `Promise<void>` and reject if the bot is not ready or the message cannot be queued.
+All built-in commands are available through `bot.commands` and return promises. Commands with a parsed server confirmation return `{ success, result, raw }`. Response queries return parsed data, and `toggle` Commands return boolean. Simple send and navigation commands resolve to `void`. Commands reject if the bot is not ready or the message cannot be queued. See the `HyFlayerCommands` type for each method's exact return type.
 
 ### Messaging
 
 - `sendPrivateMessage(player, message)`
 - `replyToPrivateMessage(message)`
 - `sendPartyMessage(message)`
-- `sendGuildMessage(message)`
-- `sendGuildOfficerMessage(message)`
 - `sendSkyblockCoopMessage(message)`
 
 ### Friends
 
 - `addFriend(player)`
-- `denyFriend()`
+- `denyFriend(player)`
 - `removeFriend(player)`
 - `removeAllFriends()`
 - `getFriends()`
@@ -89,6 +87,14 @@ All built-in commands are available through `bot.commands`. They return `Promise
 - `warpParty()`
 - `getPartyMembers()`
 
+### Blocks and Social
+
+- `addBlock(player)`
+- `removeBlock(player)`
+- `getBlocks()`
+- `removeAllBlocks()`
+- `boop(player)`
+
 ### Guild
 
 - `sendGuildMessage(message)`
@@ -99,21 +105,20 @@ All built-in commands are available through `bot.commands`. They return `Promise
 - `unmuteGuildChat()`
 - `unmuteGuildMember(member)`
 - `getGuildInfo()`
+- `getGuildTop(daysAgo?)`
+- `getGuildLog(page?)`
+- `getGuildHistory(page?)`
 - `getGuildMembers()`
 - `getGuildMember(member)`
 - `inviteToGuild(member)`
-- `kickFromGuild(member)`
+- `kickFromGuild(member, reason)`
 - `promoteGuildMember(member)`
 - `demoteGuildMember(member)`
-
-### Ignore List and Social
-
-- `addIgnore(player)`, `removeIgnore(player)`, `getIgnores()`
-- `boop(player)`, `cookie(player)`, `hug(player)`
 
 ### Navigation and Chat
 
 - `lobby(lobbyName?)`
+- `getLobbyPlayers()`
 - `toggleChat()`
 - `sendHypixelCommand(command, args?)`
 

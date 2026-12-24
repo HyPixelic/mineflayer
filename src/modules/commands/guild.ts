@@ -10,7 +10,7 @@ import {
   parseGuildMember,
   parseGuildMembers,
   parseGuildTop,
-} from "./guildParsing.js";
+} from "./parsers/guildParsing.js";
 
 export const createGuildCommands = (helpers: CommandHelpers) => {
   const { actionResult, request, requestPlayer, resolveProfile } = helpers;

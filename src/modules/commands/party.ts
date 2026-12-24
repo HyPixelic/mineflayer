@@ -3,7 +3,7 @@ import { HyFlayerError } from "../../errors.js";
 import type { HyFlayerPartyMembers } from "../../types.js";
 import type { CommandHelpers } from "./shared.js";
 import { blockMatcher } from "./blockMatcher.js";
-import { parseRankedPlayers } from "./playerParsing.js";
+import { parseRankedPlayers } from "./parsers/playerParsing.js";
 import { rejectNotInParty } from "./shared.js";
 
 const parsePartyMembers = (block: string[]): HyFlayerPartyMembers | undefined => {

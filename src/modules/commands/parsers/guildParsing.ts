@@ -1,4 +1,4 @@
-import { HyFlayerError, HyFlayerErrorMessages } from "../../errors.js";
+import { HyFlayerError, HyFlayerErrorMessages } from "../../../errors.js";
 import type {
   HyFlayerGuildActivityPage,
   HyFlayerGuildInfo,
@@ -6,7 +6,7 @@ import type {
   HyFlayerGuildMembers,
   HyFlayerGuildTop,
   HyFlayerGuildTopEntry,
-} from "../../types.js";
+} from "../../../types.js";
 import { parseRankedPlayers } from "./playerParsing.js";
 
 const guildField = (lines: string[], label: string): string | undefined =>

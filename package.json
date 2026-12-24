@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "minecraft-protocol": "1.68.0",
-    "mowojang": "^1.2.0",
+    "mowojang": "^1.2.1",
     "prismarine-chat": "^1.13.0",
     "zod": "^4.6.7"
   },
